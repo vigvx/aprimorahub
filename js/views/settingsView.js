@@ -1,4 +1,5 @@
 import { playTimerDone } from '../domain/feedback.js';
+import { notificationsSupported, notifyTest } from '../domain/notifications.js';
 import { saveData } from '../data/storage.js';
 
 // Preferências deste aparelho (foto e tema), separadas dos dados do app
@@ -154,7 +155,8 @@ async function toAvatar(file) {
 }
 
 export function renderSettingsView(container, { data, onRename, onMessage, onTimerChange, onCategoryRename }) {
-  const { theme = 'dark', photo, sound = true } = readPrefs();
+  const { theme = 'dark', photo, sound = true, notify = false } = readPrefs();
+  const notifying = notify && window.Notification?.permission === 'granted';
   const themeBtn = (value, label) =>
     `<button type="button" class="btn ${theme === value ? 'btn-primary' : 'btn-secondary'}" data-theme-set="${value}" aria-pressed="${theme === value}">${label}</button>`;
 
@@ -175,6 +177,11 @@ export function renderSettingsView(container, { data, onRename, onMessage, onTim
         <div class="field-group"><label for="setPomodoro">Pomodoro (minutos)</label><input id="setPomodoro" class="input" type="number" inputmode="numeric" min="1" max="240" data-timer-pref="pomodoroMin" value="${getTimerSeconds('pomodoro') / 60}" /></div>
         <div class="field-group"><label for="setCountdown">Regressivo (minutos)</label><input id="setCountdown" class="input" type="number" inputmode="numeric" min="1" max="240" data-timer-pref="countdownMin" value="${getTimerSeconds('countdown') / 60}" /></div>
         <button type="button" class="btn btn-secondary" data-sound aria-pressed="${sound}">Som ao terminar: ${sound ? 'ativado' : 'desativado'}</button>
+      </article>
+      <article class="card">
+        <h3>Notificações</h3>
+        <p class="muted">Aviso ao terminar o timer e um lembrete por dia ao abrir o app.</p>
+        <button type="button" class="btn btn-secondary" data-notify aria-pressed="${notifying}">Notificações: ${notifying ? 'ativadas' : 'desativadas'}</button>
       </article>
       <article class="card">
         <h3>Backup</h3>
@@ -233,6 +240,19 @@ export function renderSettingsView(container, { data, onRename, onMessage, onTim
     savePrefs({ sound: !sound });
     playTimerDone(); // prévia ao ativar; fica em silêncio se desativado
     rerender();
+  });
+  container.querySelector('[data-notify]').addEventListener('click', async () => {
+    if (notifying) {
+      savePrefs({ notify: false });
+      return rerender();
+    }
+    if (!notificationsSupported()) return onMessage('Sem suporte aqui. No iPhone, instale o app na Tela de Início.');
+    if (await Notification.requestPermission() !== 'granted') {
+      return onMessage('Permissão negada. Libere nas configurações do navegador.');
+    }
+    savePrefs({ notify: true });
+    rerender();
+    notifyTest();
   });
   container.querySelector('[data-export]').addEventListener('click', () => exportBackup(data));
   container.querySelector('[data-export-csv]').addEventListener('click', () => {
