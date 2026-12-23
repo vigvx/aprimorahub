@@ -1,0 +1,15 @@
+@media (max-width:860px){
+  .fold{width:100%;margin:8px 0;text-align:center}
+  .fold>summary{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;background:#1f1f23;border:1px solid #3a3a40;font-weight:600;font-size:.9rem;cursor:pointer;list-style:none}
+  .fold>summary::-webkit-details-marker{display:none}
+  .fold>summary::after{content:"▾"}
+  .fold[open]>summary::after{content:"▴"}
+  .fold>:not(summary){margin-top:12px;text-align:left}
+  .fold .timer-modes,.fold .calendar-nav{justify-content:center}
+
+  .timer-card{padding:16px;gap:12px}
+  .timer-card .fold{margin:0}
+  .timer-display-wrap{padding:8px 0}
+
+  [data-add-task],[data-add-goal],[data-add-tx],[data-cal-add],[data-manual-session]{display:none!important}
+}
