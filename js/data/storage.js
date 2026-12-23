@@ -94,5 +94,6 @@ export function loadData() {
 export function saveData(data) {
   const payload = migrateData(data);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  window.dispatchEvent(new CustomEvent('aprimora:saved'));
   return payload;
 }
