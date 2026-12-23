@@ -69,7 +69,7 @@ export function renderTasksView(
       <label class="check-label">
         <input type="checkbox" data-toggle-task="${escapeAttr(t.id)}" ${t.done ? 'checked' : ''} />
         <span class="task-priority-dot" style="background:${t.priority === 'alta' ? 'var(--danger)' : t.priority === 'media' ? 'var(--warning)' : 'var(--accent)'}"></span>
-        <span class="${t.done ? 'is-done' : ''}">${escapeHtml(t.title)}</span>
+        <span class="${t.done ? 'is-done' : ''}">${escapeHtml(t.title)}${t.recurrence && t.recurrence !== 'none' ? ' <span title="Recorrente">↻</span>' : ''}</span>
       </label>
       <div class="tx-right">
         ${t.time ? `<span class="task-time-badge">${escapeHtml(t.time)}</span>` : ''}
