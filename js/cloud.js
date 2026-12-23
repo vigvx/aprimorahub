@@ -81,7 +81,10 @@ async function sync() {
   synced = snap.exists() ? fingerprint(migrateData(snap.data())) : '';
   if (fingerprint(next) !== synced) await push();
   // o app guarda os dados em memória: recarrega para mostrar o que veio da nuvem
-  if (changed) window.location.reload();
+  if (changed) {
+    window.location.reload();
+    return new Promise(() => {});
+  }
 }
 
 function unlock() {
