@@ -1,5 +1,6 @@
 import { getCategories, getTimerSeconds, renderSettingsView } from './views/settingsView.js';
 import { playTimerDone, primeAudio, tapFeedback } from './domain/feedback.js';
+import './components/search.js';
 import { loadData, saveData } from './data/storage.js';
 import { openModal } from './components/modal.js';
 import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
@@ -561,6 +562,14 @@ function runLaunchAction() {
   observer.observe(root, { attributes: true, attributeFilter: ['class'] });
   run();
 }
+
+// pedido de navegação vindo da busca
+window.addEventListener('aprimora:goto', ({ detail }) => {
+  sessionState.currentView = detail.view;
+  if (detail.date) sessionState.selectedDate = detail.date;
+  if (detail.month) sessionState.selectedMonth = detail.month;
+  renderView();
+});
 
 bindEvents();
 runLaunchAction();
