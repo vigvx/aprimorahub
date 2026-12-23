@@ -258,7 +258,7 @@ export function renderFinancesView(
                 return `
                   <li class="event-item list-row">
                     <div>
-                      <strong>${escapeHtml(t.title)}</strong>
+                      <strong>${escapeHtml(t.title)}${t.recurrence && t.recurrence !== 'none' ? ' <span title="Recorrente">↻</span>' : ''}</strong>
                       <div class="muted">${escapeHtml(formatDisplayDate(t.date))} · ${escapeHtml(t.category || 'Geral')}</div>
                     </div>
                     <div class="tx-right">
