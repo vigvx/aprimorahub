@@ -1,0 +1,8 @@
+#gate{display:none}
+.locked :is(.app-shell,.bottom-dock){visibility:hidden}
+.locked #gate{display:grid;place-items:center;position:fixed;inset:0;z-index:100;padding:16px;overflow:auto;background:var(--bg-canvas);text-align:center}
+.gate-card{display:flex;flex-direction:column;gap:12px;width:min(100%,360px)}
+.gate-card h2,.gate-card p{margin:0}
+.gate-link{background:none;border:0;text-decoration:underline;color:var(--text-muted);min-height:44px}
+.logout-mobile{display:none}
+@media(max-width:860px){.logout-mobile{display:inline-block}}
