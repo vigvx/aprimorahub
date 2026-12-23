@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aprimora-v3';
+const CACHE_NAME = 'aprimora-v4';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 
 const ASSETS = [
@@ -25,6 +25,7 @@ const ASSETS = [
   './js/data/storage.js',
   './js/domain/dateFormat.js',
   './js/domain/feedback.js',
+  './js/domain/notifications.js',
   './js/views/calendarView.js',
   './js/views/dashboardView.js',
   './js/views/financesView.js',
@@ -80,4 +81,13 @@ self.addEventListener('fetch', (event) => {
   // /__/ é reservado ao fluxo de login do Firebase
   if (url.origin !== self.location.origin || url.pathname.startsWith('/__/')) return;
   event.respondWith(networkFirst(request));
+});
+
+// toque na notificação: volta para o app aberto ou abre um novo
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then((list) => (list.length ? list[0].focus() : self.clients.openWindow(event.notification.data?.url || '/')))
+  );
 });
