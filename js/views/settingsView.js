@@ -1,3 +1,4 @@
+import { playTimerDone } from '../domain/feedback.js';
 import { saveData } from '../data/storage.js';
 
 // Preferências deste aparelho (foto e tema), separadas dos dados do app
@@ -86,6 +87,7 @@ async function importBackup(file) {
     categories: prefs.categories && typeof prefs.categories === 'object' ? prefs.categories : {},
     pomodoroMin: Number(prefs.pomodoroMin) || 25,
     countdownMin: Number(prefs.countdownMin) || 15,
+    sound: prefs.sound !== false,
   });
   window.location.reload();
 }
@@ -152,7 +154,7 @@ async function toAvatar(file) {
 }
 
 export function renderSettingsView(container, { data, onRename, onMessage, onTimerChange, onCategoryRename }) {
-  const { theme = 'dark', photo } = readPrefs();
+  const { theme = 'dark', photo, sound = true } = readPrefs();
   const themeBtn = (value, label) =>
     `<button type="button" class="btn ${theme === value ? 'btn-primary' : 'btn-secondary'}" data-theme-set="${value}" aria-pressed="${theme === value}">${label}</button>`;
 
@@ -172,6 +174,7 @@ export function renderSettingsView(container, { data, onRename, onMessage, onTim
         <h3>Timer</h3>
         <div class="field-group"><label for="setPomodoro">Pomodoro (minutos)</label><input id="setPomodoro" class="input" type="number" inputmode="numeric" min="1" max="240" data-timer-pref="pomodoroMin" value="${getTimerSeconds('pomodoro') / 60}" /></div>
         <div class="field-group"><label for="setCountdown">Regressivo (minutos)</label><input id="setCountdown" class="input" type="number" inputmode="numeric" min="1" max="240" data-timer-pref="countdownMin" value="${getTimerSeconds('countdown') / 60}" /></div>
+        <button type="button" class="btn btn-secondary" data-sound aria-pressed="${sound}">Som ao terminar: ${sound ? 'ativado' : 'desativado'}</button>
       </article>
       <article class="card">
         <h3>Backup</h3>
@@ -226,6 +229,11 @@ export function renderSettingsView(container, { data, onRename, onMessage, onTim
       onMessage('Duração salva');
     })
   );
+  container.querySelector('[data-sound]').addEventListener('click', () => {
+    savePrefs({ sound: !sound });
+    playTimerDone(); // prévia ao ativar; fica em silêncio se desativado
+    rerender();
+  });
   container.querySelector('[data-export]').addEventListener('click', () => exportBackup(data));
   container.querySelector('[data-export-csv]').addEventListener('click', () => {
     if (!data.transactions.length) return onMessage('Nenhum lançamento para exportar.');
