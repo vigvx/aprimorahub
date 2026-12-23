@@ -1,4 +1,4 @@
-import { getTimerSeconds, renderSettingsView } from './views/settingsView.js';
+import { getCategories, getTimerSeconds, renderSettingsView } from './views/settingsView.js';
 import { loadData, saveData } from './data/storage.js';
 import { openModal } from './components/modal.js';
 import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
@@ -239,7 +239,7 @@ async function handleAddEvent() {
         label: 'Categoria',
         type: 'select',
         value: 'Estudos',
-        options: ['Estudos', 'Trabalho', 'Treino', 'Compromissos pessoais', 'Finanças', 'Outros'],
+        options: getCategories('events', sessionState.data),
       },
     ],
   });
@@ -267,7 +267,7 @@ async function handleAddManualSession() {
         label: 'Categoria',
         type: 'select',
         value: 'Estudos',
-        options: ['Estudos', 'Treino', 'Trabalho', 'Outros'],
+        options: getCategories('sessions', sessionState.data),
       },
       { name: 'minutes', label: 'Duração (minutos)', type: 'number', value: '30', required: true },
     ],
@@ -357,7 +357,7 @@ async function handleAddTransaction() {
         value: 'income',
         options: ['income', 'expense'],
       },
-      { name: 'category', label: 'Categoria', placeholder: 'Ex.: Educação, Lazer', value: 'Geral' },
+      { name: 'category', label: 'Categoria', type: 'select', value: 'Geral', options: getCategories('finance', sessionState.data) },
     ],
   });
   if (!result) return;
@@ -402,6 +402,10 @@ function renderView() {
     renderSettingsView(container, {
       data,
       onMessage: showToast,
+      onCategoryRename: (group, from, to) => {
+        if (group === 'sessions' && sessionState.timer.category === from) sessionState.timer.category = to;
+        persistAndRender('Categoria renomeada');
+      },
       onTimerChange: () => {
         const t = sessionState.timer;
         // não altera uma sessão em andamento ou pausada
@@ -528,7 +532,33 @@ function bindEvents() {
   document.getElementById('fabAdd')?.addEventListener('click', handleTopAction);
 }
 
+// Atalhos do ícone do app (/?action=...): só agem depois do login e da sincronização
+function runLaunchAction() {
+  const action = new URLSearchParams(window.location.search).get('action');
+  const targets = {
+    timer: { view: 'timer' },
+    task: { view: 'tasks', open: handleAddTask },
+    finance: { view: 'finances', open: handleAddTransaction },
+  };
+  if (!Object.hasOwn(targets, action)) return;
+
+  const root = document.documentElement;
+  const observer = new MutationObserver(run);
+  function run() {
+    if (root.classList.contains('locked')) return;
+    observer.disconnect();
+    window.history.replaceState(null, '', window.location.pathname);
+    const { view, open } = targets[action];
+    sessionState.currentView = view;
+    renderView();
+    open?.();
+  }
+  observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+  run();
+}
+
 bindEvents();
+runLaunchAction();
 if (sessionState.timer.running) {
   startTimerInterval();
 }
