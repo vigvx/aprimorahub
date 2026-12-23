@@ -1,6 +1,7 @@
 import { getCategories, getTimerSeconds, renderSettingsView } from './views/settingsView.js';
 import { playTimerDone, primeAudio, tapFeedback } from './domain/feedback.js';
 import './components/search.js';
+import { notifyTimerDone } from './domain/notifications.js';
 import { loadData, saveData } from './data/storage.js';
 import { openModal } from './components/modal.js';
 import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
@@ -125,6 +126,7 @@ function startTimerInterval() {
       if (displaySec <= 0) {
         t.elapsedSeconds = t.targetSeconds;
         playTimerDone();
+        notifyTimerDone(t.activity);
         finishCurrentTimerSession();
         return;
       }
