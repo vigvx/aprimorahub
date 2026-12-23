@@ -1,4 +1,4 @@
-import { renderSettingsView } from './views/settingsView.js';
+import { getTimerSeconds, renderSettingsView } from './views/settingsView.js';
 import { loadData, saveData } from './data/storage.js';
 import { openModal } from './components/modal.js';
 import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
@@ -21,7 +21,7 @@ const TOP_ACTION_LABELS = {
 function createDefaultTimer() {
   return {
     mode: 'pomodoro',
-    targetSeconds: 25 * 60,
+    targetSeconds: getTimerSeconds('pomodoro'),
     elapsedSeconds: 0,
     running: false,
     startedAtMs: null,
@@ -168,7 +168,7 @@ function handleTimerAction(action, value) {
     t.startedAtMs = null;
     t.elapsedSeconds = 0;
     t.mode = value;
-    t.targetSeconds = value === 'pomodoro' ? 25 * 60 : value === 'countdown' ? 15 * 60 : 0;
+    t.targetSeconds = getTimerSeconds(value);
     saveTimerSnapshot();
     renderView();
     return;
@@ -402,6 +402,13 @@ function renderView() {
     renderSettingsView(container, {
       data,
       onMessage: showToast,
+      onTimerChange: () => {
+        const t = sessionState.timer;
+        // não altera uma sessão em andamento ou pausada
+        if (t.running || t.elapsedSeconds > 0) return;
+        t.targetSeconds = getTimerSeconds(t.mode);
+        saveTimerSnapshot();
+      },
       onRename: (name) => {
         sessionState.data.profile.name = name;
         persistAndRender('Nome salvo');
