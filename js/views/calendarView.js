@@ -50,7 +50,7 @@ export function renderCalendarView(container, { data, selectedDate, onSelectDate
     ? selectedEvents
         .map(
           (ev) => `
-            <li class="event-item">
+            <li class="event-item" data-event-id="${escapeAttr(ev.id)}">
               <div>
                 <strong>${escapeHtml(ev.title)}</strong>
                 <div class="muted">${ev.time ? `${escapeHtml(ev.time)} · ` : ''}${escapeHtml(ev.category || 'Compromissos pessoais')}</div>
