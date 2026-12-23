@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aprimora-v1';
+const CACHE_NAME = 'aprimora-v2';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 
 const ASSETS = [
@@ -22,6 +22,7 @@ const ASSETS = [
   './js/data/firebase.js',
   './js/data/storage.js',
   './js/domain/dateFormat.js',
+  './js/domain/feedback.js',
   './js/views/calendarView.js',
   './js/views/dashboardView.js',
   './js/views/financesView.js',
