@@ -1,0 +1,528 @@
+import { renderSettingsView } from './views/settingsView.js';
+import { loadData, saveData } from './data/storage.js';
+import { openModal } from './components/modal.js';
+import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
+import { renderDashboardView } from './views/dashboardView.js';
+import { renderCalendarView } from './views/calendarView.js';
+import { formatClock, getTimerDisplaySeconds, renderTimerView } from './views/timerView.js';
+import { renderTasksView } from './views/tasksView.js';
+import { renderGoalsView } from './views/goalsView.js';
+import { renderFinancesView } from './views/financesView.js';
+
+const TOP_ACTION_LABELS = {
+  dashboard: '+ Novo compromisso',
+  calendar: '+ Novo compromisso',
+  timer: '+ Registrar sessão',
+  tasks: '+ Nova tarefa',
+  goals: '+ Nova meta',
+  finances: '+ Novo lançamento',
+};
+
+function createDefaultTimer() {
+  return {
+    mode: 'pomodoro',
+    targetSeconds: 25 * 60,
+    elapsedSeconds: 0,
+    running: false,
+    startedAtMs: null,
+    activity: 'Sessão de foco',
+    category: 'Estudos',
+  };
+}
+
+const initialData = loadData();
+
+const sessionState = {
+  currentView: 'dashboard',
+  selectedDate: toIsoDate(),
+  selectedMonth: toIsoDate().slice(0, 7),
+  data: initialData,
+  timer: initialData.activeTimer || createDefaultTimer(),
+};
+
+let timerTickId = null;
+
+function showToast(message) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add('show');
+  window.clearTimeout(showToast._timer);
+  showToast._timer = window.setTimeout(() => {
+    toast.classList.remove('show');
+  }, 2400);
+}
+
+function updateHeader() {
+  const greeting = document.getElementById('greetingTitle');
+  const dateLabel = document.getElementById('currentDateLabel');
+  const addBtn = document.getElementById('addOnSelectedDateBtn');
+  const name = sessionState.data.profile?.name || 'Pedro';
+
+  if (greeting) greeting.textContent = `Olá, ${name}`;
+  if (dateLabel) {
+    const todayFormatted = formatDisplayDate(new Date());
+    const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
+    dateLabel.textContent =
+      selectedFormatted === todayFormatted
+        ? todayFormatted
+        : `${todayFormatted} · Data selecionada: ${selectedFormatted}`;
+  }
+  if (addBtn) {
+    addBtn.textContent = TOP_ACTION_LABELS[sessionState.currentView] || '+ Adicionar';
+  }
+}
+
+function syncNavButtons() {
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === sessionState.currentView);
+  });
+}
+
+function saveTimerSnapshot() {
+  sessionState.data.activeTimer = { ...sessionState.timer };
+  sessionState.data = saveData(sessionState.data);
+}
+
+function persistAndRender(message) {
+  sessionState.data.activeTimer = { ...sessionState.timer };
+  sessionState.data = saveData(sessionState.data);
+  if (message) showToast(message);
+  renderView();
+}
+
+function stopTimerInterval() {
+  if (timerTickId !== null) {
+    window.clearInterval(timerTickId);
+    timerTickId = null;
+  }
+}
+
+function syncTimerElapsed() {
+  const t = sessionState.timer;
+  if (!t.running || !t.startedAtMs) return;
+  const now = Date.now();
+  const deltaSec = Math.max(0, Math.floor((now - t.startedAtMs) / 1000));
+  if (deltaSec > 0) {
+    t.elapsedSeconds += deltaSec;
+    t.startedAtMs = now;
+  }
+}
+
+function startTimerInterval() {
+  stopTimerInterval();
+  timerTickId = window.setInterval(() => {
+    const t = sessionState.timer;
+    if (!t.running) {
+      stopTimerInterval();
+      return;
+    }
+
+    if (t.mode !== 'stopwatch') {
+      const displaySec = getTimerDisplaySeconds(t);
+      if (displaySec <= 0) {
+        t.elapsedSeconds = t.targetSeconds;
+        finishCurrentTimerSession();
+        return;
+      }
+    }
+
+    if (sessionState.currentView === 'timer') {
+      const displayEl = document.getElementById('timerDisplay');
+      if (displayEl) {
+        displayEl.textContent = formatClock(getTimerDisplaySeconds(t));
+      }
+    }
+  }, 250);
+}
+
+function finishCurrentTimerSession() {
+  const t = sessionState.timer;
+  syncTimerElapsed();
+  const duration = t.elapsedSeconds;
+  stopTimerInterval();
+  t.running = false;
+  t.startedAtMs = null;
+
+  if (duration > 0) {
+    sessionState.data.sessions.push({
+      id: crypto.randomUUID(),
+      activity: t.activity || 'Sessão de foco',
+      category: t.category || 'Estudos',
+      durationSeconds: duration,
+      date: sessionState.selectedDate,
+    });
+    t.elapsedSeconds = 0;
+    persistAndRender('Sessão salva!');
+  } else {
+    saveTimerSnapshot();
+    renderView();
+  }
+}
+
+function handleTimerAction(action, value) {
+  const t = sessionState.timer;
+  if (action === 'mode') {
+    stopTimerInterval();
+    t.running = false;
+    t.startedAtMs = null;
+    t.elapsedSeconds = 0;
+    t.mode = value;
+    t.targetSeconds = value === 'pomodoro' ? 25 * 60 : value === 'countdown' ? 15 * 60 : 0;
+    saveTimerSnapshot();
+    renderView();
+    return;
+  }
+  if (action === 'activity') {
+    t.activity = value;
+    saveTimerSnapshot();
+    return;
+  }
+  if (action === 'category') {
+    t.category = value;
+    saveTimerSnapshot();
+    return;
+  }
+  if (action === 'minutes' && Number.isFinite(value) && value > 0) {
+    stopTimerInterval();
+    t.running = false;
+    t.startedAtMs = null;
+    t.targetSeconds = Math.round(value) * 60;
+    t.elapsedSeconds = 0;
+    saveTimerSnapshot();
+    renderView();
+    return;
+  }
+  if (action === 'start') {
+    if (t.running) return;
+    t.running = true;
+    t.startedAtMs = Date.now();
+    saveTimerSnapshot();
+    startTimerInterval();
+    renderView();
+    return;
+  }
+  if (action === 'pause') {
+    syncTimerElapsed();
+    t.running = false;
+    t.startedAtMs = null;
+    stopTimerInterval();
+    saveTimerSnapshot();
+    renderView();
+    return;
+  }
+  if (action === 'reset') {
+    stopTimerInterval();
+    t.running = false;
+    t.startedAtMs = null;
+    t.elapsedSeconds = 0;
+    saveTimerSnapshot();
+    renderView();
+    return;
+  }
+  if (action === 'finish') {
+    finishCurrentTimerSession();
+  }
+}
+
+async function handleAddEvent() {
+  const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
+  const result = await openModal({
+    title: 'Novo compromisso',
+    subtitle: `Data selecionada: ${selectedFormatted}`,
+    submitLabel: 'Adicionar',
+    fields: [
+      { name: 'title', label: 'Título', placeholder: 'Ex.: Revisar POO em Java', required: true },
+      { name: 'time', label: 'Horário', type: 'time', value: '09:00' },
+      {
+        name: 'category',
+        label: 'Categoria',
+        type: 'select',
+        value: 'Estudos',
+        options: ['Estudos', 'Trabalho', 'Treino', 'Compromissos pessoais', 'Finanças', 'Outros'],
+      },
+    ],
+  });
+  if (!result) return;
+  sessionState.data.events.push({
+    id: crypto.randomUUID(),
+    title: result.title,
+    date: sessionState.selectedDate,
+    time: result.time || '',
+    category: result.category || 'Outros',
+  });
+  persistAndRender(`Compromisso adicionado em ${selectedFormatted}`);
+}
+
+async function handleAddManualSession() {
+  const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
+  const result = await openModal({
+    title: 'Registrar sessão',
+    subtitle: `Data: ${selectedFormatted}`,
+    submitLabel: 'Salvar sessão',
+    fields: [
+      { name: 'activity', label: 'Atividade', placeholder: 'Ex.: Treino de força', required: true },
+      {
+        name: 'category',
+        label: 'Categoria',
+        type: 'select',
+        value: 'Estudos',
+        options: ['Estudos', 'Treino', 'Trabalho', 'Outros'],
+      },
+      { name: 'minutes', label: 'Duração (minutos)', type: 'number', value: '30', required: true },
+    ],
+  });
+  if (!result) return;
+  const mins = Math.max(1, Number(result.minutes || 0));
+  sessionState.data.sessions.push({
+    id: crypto.randomUUID(),
+    activity: result.activity,
+    category: result.category || 'Estudos',
+    durationSeconds: Math.round(mins * 60),
+    date: sessionState.selectedDate,
+  });
+  persistAndRender('Sessão registrada');
+}
+
+async function handleAddTask() {
+  const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
+  const result = await openModal({
+    title: 'Nova tarefa',
+    subtitle: `Data: ${selectedFormatted}`,
+    submitLabel: 'Adicionar tarefa',
+    fields: [
+      { name: 'title', label: 'Título da tarefa', placeholder: 'Ex.: Resolver lista de arrays', required: true },
+    ],
+  });
+  if (!result) return;
+  sessionState.data.tasks.push({
+    id: crypto.randomUUID(),
+    title: result.title,
+    date: sessionState.selectedDate,
+    done: false,
+    completedAt: null,
+  });
+  persistAndRender('Tarefa adicionada');
+}
+
+async function handleAddHabit() {
+  const result = await openModal({
+    title: 'Novo hábito',
+    submitLabel: 'Adicionar hábito',
+    fields: [
+      { name: 'title', label: 'Nome do hábito', placeholder: 'Ex.: Beber 2L de água', required: true },
+    ],
+  });
+  if (!result) return;
+  sessionState.data.habits.push({
+    id: crypto.randomUUID(),
+    title: result.title,
+    completions: {},
+  });
+  persistAndRender('Hábito criado');
+}
+
+async function handleAddGoal() {
+  const result = await openModal({
+    title: 'Nova meta',
+    submitLabel: 'Criar meta',
+    fields: [
+      { name: 'title', label: 'Título da meta', placeholder: 'Ex.: Concluir módulo de POO', required: true },
+      { name: 'deadline', label: 'Prazo', type: 'date', value: sessionState.selectedDate },
+    ],
+  });
+  if (!result) return;
+  sessionState.data.goals.push({
+    id: crypto.randomUUID(),
+    title: result.title,
+    deadline: result.deadline || '',
+    progress: 0,
+  });
+  persistAndRender('Meta criada');
+}
+
+async function handleAddTransaction() {
+  const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
+  const result = await openModal({
+    title: 'Novo lançamento financeiro',
+    subtitle: `Data: ${selectedFormatted}`,
+    submitLabel: 'Salvar lançamento',
+    fields: [
+      { name: 'title', label: 'Descrição', placeholder: 'Ex.: Freela site', required: true },
+      { name: 'amount', label: 'Valor (R$)', type: 'number', placeholder: '100.00', required: true },
+      {
+        name: 'type',
+        label: 'Tipo',
+        type: 'select',
+        value: 'income',
+        options: ['income', 'expense'],
+      },
+      { name: 'category', label: 'Categoria', placeholder: 'Ex.: Educação, Lazer', value: 'Geral' },
+    ],
+  });
+  if (!result) return;
+  const parsed = Number(String(result.amount).replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    showToast('Informe um valor válido.');
+    return;
+  }
+  sessionState.data.transactions.push({
+    id: crypto.randomUUID(),
+    title: result.title,
+    amountCents: Math.round(parsed * 100),
+    type: result.type === 'expense' ? 'expense' : 'income',
+    category: result.category || 'Geral',
+    date: sessionState.selectedDate,
+  });
+  persistAndRender('Lançamento salvo');
+}
+
+function handleTopAction() {
+  const map = {
+    dashboard: handleAddEvent,
+    calendar: handleAddEvent,
+    timer: handleAddManualSession,
+    tasks: handleAddTask,
+    goals: handleAddGoal,
+    finances: handleAddTransaction,
+  };
+  (map[sessionState.currentView] || handleAddEvent)();
+}
+
+function renderView() {
+  const container = document.getElementById('viewContainer');
+  if (!container) return;
+
+  const { data, currentView, selectedDate, selectedMonth } = sessionState;
+  updateHeader();
+  syncNavButtons();
+  document.body.dataset.view = currentView;
+
+  if (currentView === 'settings') {
+    renderSettingsView(container, {
+      data,
+      onMessage: showToast,
+      onRename: (name) => {
+        sessionState.data.profile.name = name;
+        persistAndRender('Nome salvo');
+      },
+    });
+    return;
+  }
+
+  if (currentView === 'dashboard') {
+    renderDashboardView(container, { data, selectedDate });
+    return;
+  }
+
+  if (currentView === 'calendar') {
+    renderCalendarView(container, {
+      data,
+      selectedDate,
+      onSelectDate: (nextDate) => {
+        sessionState.selectedDate = nextDate;
+        renderView();
+      },
+      onAddEvent: handleAddEvent,
+    });
+    return;
+  }
+
+  if (currentView === 'timer') {
+    renderTimerView(container, {
+      data,
+      timerState: sessionState.timer,
+      onTimerAction: handleTimerAction,
+      onLogManualSession: handleAddManualSession,
+    });
+    return;
+  }
+
+  if (currentView === 'tasks') {
+    renderTasksView(container, {
+      data,
+      selectedDate,
+      onSelectDate: (nextDate) => {
+        sessionState.selectedDate = nextDate;
+        renderView();
+      },
+      onAddTask: handleAddTask,
+      onToggleTask: (id) => {
+        const task = sessionState.data.tasks.find((t) => t.id === id);
+        if (!task) return;
+        task.done = !task.done;
+        task.completedAt = task.done ? selectedDate : null;
+        persistAndRender();
+      },
+      onDeleteTask: (id) => {
+        sessionState.data.tasks = sessionState.data.tasks.filter((t) => t.id !== id);
+        persistAndRender('Tarefa removida');
+      },
+      onAddHabit: handleAddHabit,
+      onToggleHabit: (id) => {
+        const habit = sessionState.data.habits.find((h) => h.id === id);
+        if (!habit) return;
+        if (!habit.completions) habit.completions = {};
+        habit.completions[selectedDate] = !habit.completions[selectedDate];
+        persistAndRender();
+      },
+      onDeleteHabit: (id) => {
+        sessionState.data.habits = sessionState.data.habits.filter((h) => h.id !== id);
+        persistAndRender('Hábito removido');
+      },
+    });
+    return;
+  }
+
+  if (currentView === 'goals') {
+    renderGoalsView(container, {
+      data,
+      onAddGoal: handleAddGoal,
+      onUpdateGoalProgress: (id, progress) => {
+        const goal = sessionState.data.goals.find((g) => g.id === id);
+        if (!goal) return;
+        goal.progress = Math.min(100, Math.max(0, progress));
+        persistAndRender();
+      },
+      onDeleteGoal: (id) => {
+        sessionState.data.goals = sessionState.data.goals.filter((g) => g.id !== id);
+        persistAndRender('Meta removida');
+      },
+    });
+    return;
+  }
+
+  if (currentView === 'finances') {
+    renderFinancesView(container, {
+      data,
+      selectedMonth,
+      onChangeMonth: (month) => {
+        sessionState.selectedMonth = month;
+        renderView();
+      },
+      onAddTransaction: handleAddTransaction,
+      onDeleteTransaction: (id) => {
+        sessionState.data.transactions = sessionState.data.transactions.filter((t) => t.id !== id);
+        persistAndRender('Lançamento removido');
+      },
+    });
+  }
+}
+
+function bindEvents() {
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sessionState.currentView = btn.dataset.view;
+      renderView();
+    });
+  });
+
+  document.getElementById('addOnSelectedDateBtn')?.addEventListener('click', handleTopAction);
+  document.getElementById('fabAdd')?.addEventListener('click', handleTopAction);
+}
+
+bindEvents();
+if (sessionState.timer.running) {
+  startTimerInterval();
+}
+renderView();
