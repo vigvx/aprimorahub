@@ -1,4 +1,5 @@
 import { getCategories, getTimerSeconds, renderSettingsView } from './views/settingsView.js';
+import { playTimerDone, primeAudio, tapFeedback } from './domain/feedback.js';
 import { loadData, saveData } from './data/storage.js';
 import { openModal } from './components/modal.js';
 import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
@@ -122,6 +123,7 @@ function startTimerInterval() {
       const displaySec = getTimerDisplaySeconds(t);
       if (displaySec <= 0) {
         t.elapsedSeconds = t.targetSeconds;
+        playTimerDone();
         finishCurrentTimerSession();
         return;
       }
@@ -195,6 +197,7 @@ function handleTimerAction(action, value) {
   }
   if (action === 'start') {
     if (t.running) return;
+    primeAudio();
     t.running = true;
     t.startedAtMs = Date.now();
     saveTimerSnapshot();
@@ -462,6 +465,7 @@ function renderView() {
         const task = sessionState.data.tasks.find((t) => t.id === id);
         if (!task) return;
         task.done = !task.done;
+        if (task.done) tapFeedback();
         task.completedAt = task.done ? selectedDate : null;
         persistAndRender();
       },
@@ -475,6 +479,7 @@ function renderView() {
         if (!habit) return;
         if (!habit.completions) habit.completions = {};
         habit.completions[selectedDate] = !habit.completions[selectedDate];
+        if (habit.completions[selectedDate]) tapFeedback();
         persistAndRender();
       },
       onDeleteHabit: (id) => {
