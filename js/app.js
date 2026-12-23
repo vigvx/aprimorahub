@@ -2,6 +2,7 @@ import { getCategories, getTimerSeconds, renderSettingsView } from './views/sett
 import { playTimerDone, primeAudio, tapFeedback } from './domain/feedback.js';
 import './components/search.js';
 import { notifyTimerDone } from './domain/notifications.js';
+import { generateTransactions, recurrenceProps, REPEAT_FIELD, repeats, scheduleNextTask } from './domain/recurrence.js';
 import { loadData, saveData } from './data/storage.js';
 import { openModal } from './components/modal.js';
 import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
@@ -298,11 +299,14 @@ async function handleAddTask() {
     submitLabel: 'Adicionar tarefa',
     fields: [
       { name: 'title', label: 'Título da tarefa', placeholder: 'Ex.: Resolver lista de arrays', required: true },
+      REPEAT_FIELD,
     ],
   });
   if (!result) return;
+  const id = crypto.randomUUID();
   sessionState.data.tasks.push({
-    id: crypto.randomUUID(),
+    id,
+    ...recurrenceProps(result.repeat, id, sessionState.selectedDate),
     title: result.title,
     date: sessionState.selectedDate,
     done: false,
@@ -364,6 +368,7 @@ async function handleAddTransaction() {
         options: ['income', 'expense'],
       },
       { name: 'category', label: 'Categoria', type: 'select', value: 'Geral', options: getCategories('finance', sessionState.data) },
+      REPEAT_FIELD,
     ],
   });
   if (!result) return;
@@ -372,14 +377,17 @@ async function handleAddTransaction() {
     showToast('Informe um valor válido.');
     return;
   }
+  const id = crypto.randomUUID();
   sessionState.data.transactions.push({
-    id: crypto.randomUUID(),
+    id,
+    ...recurrenceProps(result.repeat, id, sessionState.selectedDate),
     title: result.title,
     amountCents: Math.round(parsed * 100),
     type: result.type === 'expense' ? 'expense' : 'income',
     category: result.category || 'Geral',
     date: sessionState.selectedDate,
   });
+  generateTransactions(sessionState.data);
   persistAndRender('Lançamento salvo');
 }
 
@@ -468,7 +476,10 @@ function renderView() {
         const task = sessionState.data.tasks.find((t) => t.id === id);
         if (!task) return;
         task.done = !task.done;
-        if (task.done) tapFeedback();
+        if (task.done) {
+          tapFeedback();
+          scheduleNextTask(sessionState.data, task);
+        }
         task.completedAt = task.done ? selectedDate : null;
         persistAndRender();
       },
@@ -521,6 +532,13 @@ function renderView() {
       },
       onAddTransaction: handleAddTransaction,
       onDeleteTransaction: (id) => {
+        const item = sessionState.data.transactions.find((t) => t.id === id);
+        const others = item && repeats(item)
+          ? sessionState.data.transactions.filter((t) => t.seriesId === item.seriesId && t.id !== id)
+          : [];
+        if (others.length && window.confirm('Lançamento recorrente. OK: excluir este e parar a repetição. Cancelar: excluir só este.')) {
+          others.forEach((t) => { t.recurrence = 'none'; });
+        }
         sessionState.data.transactions = sessionState.data.transactions.filter((t) => t.id !== id);
         persistAndRender('Lançamento removido');
       },
@@ -573,7 +591,24 @@ window.addEventListener('aprimora:goto', ({ detail }) => {
   renderView();
 });
 
+// gera os recorrentes só depois do login e da sincronização, e com internet,
+// para um aparelho desatualizado não sobrescrever a nuvem
+function runRecurrence() {
+  const root = document.documentElement;
+  const observer = new MutationObserver(run);
+  function run() {
+    if (root.classList.contains('locked')) return;
+    observer.disconnect();
+    if (navigator.onLine && generateTransactions(sessionState.data)) {
+      persistAndRender('Lançamentos recorrentes adicionados');
+    }
+  }
+  observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+  run();
+}
+
 bindEvents();
+runRecurrence();
 runLaunchAction();
 if (sessionState.timer.running) {
   startTimerInterval();
