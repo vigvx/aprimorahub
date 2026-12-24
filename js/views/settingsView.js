@@ -1,4 +1,4 @@
-import { playTimerDone } from '../domain/feedback.js';
+import { playDoneSound } from '../domain/feedback.js';
 import { notificationsSupported, notifyTest } from '../domain/notifications.js';
 import { saveData } from '../data/storage.js';
 
@@ -238,7 +238,7 @@ export function renderSettingsView(container, { data, onRename, onMessage, onTim
   );
   container.querySelector('[data-sound]').addEventListener('click', () => {
     savePrefs({ sound: !sound });
-    playTimerDone(); // prévia ao ativar; fica em silêncio se desativado
+    playDoneSound(); // prévia ao ativar; fica em silêncio se desativado
     rerender();
   });
   container.querySelector('[data-notify]').addEventListener('click', async () => {
