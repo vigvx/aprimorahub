@@ -210,7 +210,7 @@ export function renderBoxesView(container, { data, onAdd, onEdit, onDelete, onMo
             <button type="button" class="btn btn-secondary" data-act="delete">Excluir</button>
           </div>
         </article>`;
-      }).join('') || '<p class="muted">Nenhuma caixinha criada ainda.</p>'}
+      }).join('') || '<div class="mascot-empty"><img class="mascot-art" src="./assets/mascote/mascote_04_cofrinho.png" alt="" /><p class="muted">Nenhuma caixinha criada ainda.</p></div>'}
     </div>`;
 
   container.onclick = (e) => {
