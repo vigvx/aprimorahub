@@ -5,7 +5,7 @@ import { createEmptyData, migrateData, saveData, STORAGE_KEY } from './data/stor
 
 const OWNER = 'aprimora_owner';
 const DIRTY = 'aprimora_dirty';
-const LISTS = ['events', 'tasks', 'habits', 'goals', 'transactions', 'sessions'];
+const LISTS = ['events', 'tasks', 'habits', 'goals', 'transactions', 'sessions', 'savingsBoxes'];
 const root = document.documentElement;
 const gate = document.getElementById('gate');
 
