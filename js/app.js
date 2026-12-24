@@ -656,6 +656,17 @@ function runLaunchAction() {
   run();
 }
 
+window.addEventListener('aprimora:freecolor', ({ detail }) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(detail.slice(i, i + 2), 16));
+  if (0.2126 * r + 0.7152 * g + 0.0722 * b < 60) {
+    showToast('Essa cor é escura demais. Escolha outra.');
+    renderView();
+    return;
+  }
+  sessionState.data.profile.freeColor = detail;
+  persistAndRender('Cor salva');
+});
+
 // pedido de navegação vindo da busca
 window.addEventListener('aprimora:goto', ({ detail }) => {
   sessionState.currentView = detail.view;
