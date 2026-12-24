@@ -61,9 +61,9 @@ function updateHeader() {
   const greeting = document.getElementById('greetingTitle');
   const dateLabel = document.getElementById('currentDateLabel');
   const addBtn = document.getElementById('addOnSelectedDateBtn');
-  const name = sessionState.data.profile?.name || 'Pedro';
+  const name = sessionState.data.profile?.name;
 
-  if (greeting) greeting.textContent = `Olá, ${name}`;
+  if (greeting) greeting.textContent = name ? `Olá, ${name}` : 'Olá';
   if (dateLabel) {
     const todayFormatted = formatDisplayDate(new Date());
     const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
