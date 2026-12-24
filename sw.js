@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aprimora-v28';
+const CACHE_NAME = 'aprimora-v41';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 
 const ASSETS = [
@@ -41,7 +41,9 @@ const ASSETS = [
   './assets/mascote/mascote_04_cofrinho.png',
   './assets/mascote/mascote_02_foco_fones.png',
   './assets/mascote/mascote_10_trofeu.png',
-  './assets/mascote/mascote_saudacao.png',
+  './assets/mascote/mascote_saudacao.webp',
+  './assets/mascote/mascote_login.png',
+  './assets/mascote/koda_natal.png',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
