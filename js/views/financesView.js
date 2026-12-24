@@ -1,4 +1,39 @@
+import { freeBalance } from './boxesView.js';
 import { formatDisplayDate, formatMonthDotYear, parseIsoDate, toIsoDate } from '../domain/dateFormat.js';
+
+// Rosca: quanto do saldo está livre e quanto está em cada caixinha
+function renderDistribution(data) {
+  const free = freeBalance(data);
+  const freeColor = data.profile.freeColor || '#4ade80';
+  const boxes = data.savingsBoxes.filter((b) => b.currentAmount > 0);
+  const saved = boxes.reduce((acc, b) => acc + b.currentAmount, 0);
+  const slices = [
+    ...(free > 0 ? [{ name: 'Saldo livre', value: free, color: freeColor }] : []),
+    ...boxes.map((b) => ({ name: b.name, value: b.currentAmount, color: b.color })),
+  ];
+  const total = slices.reduce((acc, s) => acc + s.value, 0);
+  let offset = 0;
+  const rings = slices.map((s) => {
+    const size = (s.value / total) * 100;
+    const circle = `<circle cx="60" cy="60" r="46" fill="none" stroke="${escapeAttr(s.color)}" stroke-width="14" pathLength="100" stroke-dasharray="${size} ${100 - size}" stroke-dashoffset="${-offset}"/>`;
+    offset += size;
+    return circle;
+  }).join('');
+
+  return `
+    <article class="card box-donut">
+      <div class="box-donut-head">
+        <div><h3>Onde está seu saldo</h3><span class="muted">Total guardado: ${formatCents(Math.round(saved * 100))}</span></div>
+        <label class="box-custom muted">Cor do saldo livre <input type="color" data-free-color value="${escapeAttr(freeColor)}" /></label>
+      </div>
+      ${total ? `<div class="box-donut-body">
+        <svg viewBox="0 0 120 120" role="img" aria-label="Distribuição entre saldo livre e caixinhas"><g transform="rotate(-90 60 60)">${rings}</g></svg>
+        <ul>${slices.map((s) => `<li><span class="ring-dot" style="background:${escapeAttr(s.color)}"></span><span>${escapeHtml(s.name)}</span><strong>${formatCents(Math.round(s.value * 100))} · ${Math.round((s.value / total) * 100)}%</strong></li>`).join('')}</ul>
+      </div>` : '<p class="muted">Ainda não há saldo positivo para mostrar.</p>'}
+      ${free < 0 ? `<p class="muted">Saldo livre negativo: ${formatCents(Math.round(free * 100))}</p>` : ''}
+      <button type="button" class="btn btn-secondary" data-open-boxes>Ver caixinhas</button>
+    </article>`;
+}
 
 function toCents(item) {
   if (typeof item.amountCents === 'number') return item.amountCents;
@@ -204,6 +239,8 @@ export function renderFinancesView(
       <button type="button" class="finance-lime-pill" data-add-tx>+ Novo lançamento</button>
     </div>
 
+    ${renderDistribution(data)}
+
     ${renderChart(data.transactions.filter((t) => String(t.date) <= toIsoDate()), monthItems)}
 
     <article class="card" style="margin-top: 16px;">
@@ -268,6 +305,13 @@ export function renderFinancesView(
         onDeleteTransaction,
       });
     });
+  });
+
+  container.querySelector('[data-free-color]')?.addEventListener('change', (e) => {
+    window.dispatchEvent(new CustomEvent('aprimora:freecolor', { detail: e.target.value }));
+  });
+  container.querySelector('[data-open-boxes]')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('aprimora:goto', { detail: { view: 'boxes' } }));
   });
 
   container.querySelector('[data-add-tx]')?.addEventListener('click', onAddTransaction);
