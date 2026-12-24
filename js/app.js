@@ -3,6 +3,7 @@ import { playDoneSound, primeAudio, tapFeedback, timerVibration } from './domain
 import './components/search.js';
 import { notifyTimerDone } from './domain/notifications.js';
 import { generateTransactions, recurrenceProps, REPEAT_FIELD, repeats, scheduleNextTask } from './domain/recurrence.js';
+import { freeBalance, money, openBoxEditor, renderBoxesView } from './views/boxesView.js';
 import { loadData, saveData } from './data/storage.js';
 import { openModal } from './components/modal.js';
 import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
@@ -20,6 +21,7 @@ const TOP_ACTION_LABELS = {
   tasks: '+ Nova tarefa',
   goals: '+ Nova meta',
   finances: '+ Novo lançamento',
+  boxes: '+ Nova caixinha',
 };
 
 function createDefaultTimer() {
@@ -79,7 +81,8 @@ function updateHeader() {
 
 function syncNavButtons() {
   document.querySelectorAll('[data-view]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.view === sessionState.currentView);
+    const inBoxes = sessionState.currentView === 'boxes' && btn.classList.contains('bottom-btn');
+    btn.classList.toggle('active', btn.dataset.view === (inBoxes ? 'finances' : sessionState.currentView));
   });
 }
 
@@ -392,6 +395,55 @@ async function handleAddTransaction() {
   persistAndRender('Lançamento salvo');
 }
 
+async function handleSaveBox(id) {
+  const box = sessionState.data.savingsBoxes.find((b) => b.id === id);
+  const values = await openBoxEditor(box);
+  if (!values) return;
+  // busca de novo: os dados podem ter sido regravados enquanto o formulário estava aberto
+  const current = sessionState.data.savingsBoxes.find((b) => b.id === id);
+  if (current) Object.assign(current, values);
+  else sessionState.data.savingsBoxes.push({ id: crypto.randomUUID(), currentAmount: 0, history: [], ...values });
+  persistAndRender('Caixinha salva');
+}
+
+async function handleMoveBox(id, action) {
+  const box = sessionState.data.savingsBoxes.find((b) => b.id === id);
+  if (!box) return;
+  const deposit = action === 'deposit';
+  const limit = deposit ? Math.max(0, freeBalance(sessionState.data)) : box.currentAmount;
+  const result = await openModal({
+    title: `${deposit ? 'Guardar em' : 'Resgatar de'} ${box.name}`,
+    subtitle: `Disponível: ${money(limit)}`,
+    submitLabel: deposit ? 'Guardar' : 'Resgatar',
+    fields: [{ name: 'amount', label: 'Valor (R$)', type: 'number', required: true }],
+  });
+  if (!result) return;
+  const value = Math.round(Number(result.amount) * 100);
+  if (!(value > 0) || value > Math.round(limit * 100)) {
+    showToast(value > 0 ? 'Valor maior que o disponível.' : 'Informe um valor válido.');
+    return;
+  }
+  const target = sessionState.data.savingsBoxes.find((b) => b.id === id);
+  if (!target) return;
+  const before = Math.round(target.currentAmount * 100);
+  const after = before + (deposit ? value : -value);
+  target.currentAmount = after / 100;
+  target.history = [...(target.history || []), { date: toIsoDate(), amount: (deposit ? value : -value) / 100 }].slice(-100);
+  const goal = Math.round(target.targetAmount * 100);
+  if (goal && before < goal && after >= goal) {
+    playDoneSound();
+    tapFeedback();
+  }
+  persistAndRender(deposit ? 'Valor guardado' : 'Valor resgatado');
+}
+
+function handleDeleteBox(id) {
+  const box = sessionState.data.savingsBoxes.find((b) => b.id === id);
+  if (!box || !window.confirm(`Excluir "${box.name}"? ${money(box.currentAmount)} volta para o saldo livre.`)) return;
+  sessionState.data.savingsBoxes = sessionState.data.savingsBoxes.filter((b) => b.id !== id);
+  persistAndRender('Caixinha excluída');
+}
+
 function handleTopAction() {
   const map = {
     dashboard: handleAddEvent,
@@ -400,6 +452,7 @@ function handleTopAction() {
     tasks: handleAddTask,
     goals: handleAddGoal,
     finances: handleAddTransaction,
+    boxes: () => handleSaveBox(),
   };
   (map[sessionState.currentView] || handleAddEvent)();
 }
@@ -527,6 +580,17 @@ function renderView() {
         sessionState.data.goals = sessionState.data.goals.filter((g) => g.id !== id);
         persistAndRender('Meta removida');
       },
+    });
+    return;
+  }
+
+  if (currentView === 'boxes') {
+    renderBoxesView(container, {
+      data,
+      onAdd: () => handleSaveBox(),
+      onEdit: handleSaveBox,
+      onMove: handleMoveBox,
+      onDelete: handleDeleteBox,
     });
     return;
   }
