@@ -81,6 +81,8 @@ export function migrateData(raw) {
   return {
     profile: {
       name: String(raw.profile?.name ?? base.profile.name).trim(),
+      // só existe depois de escolhida, para não mudar contas atuais
+      ...(/^#[0-9a-f]{6}$/i.test(raw.profile?.freeColor) ? { freeColor: raw.profile.freeColor } : {}),
     },
     events: Array.isArray(raw.events) ? raw.events : [],
     tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
