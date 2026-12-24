@@ -124,8 +124,15 @@ function askName(user) {
 function showLogin() {
   root.classList.add('locked');
   gate.innerHTML = `
-    <form class="card gate-card">
-      <h2>Aprimora</h2>
+    <form class="card gate-card login-card">
+      <div class="login-brand">
+        <span class="login-koda">
+          <img src="./assets/mascote/mascote_login.png" alt="" />
+          <img class="koda-open" src="./assets/mascote/mascote_saudacao.webp" alt="" />
+        </span>
+        <h2>Aprimora</h2>
+      </div>
+      <p class="login-intro">Seu espaço para organizar a rotina e manter o foco.</p>
       <input class="input" name="email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail" required />
       <input class="input" name="password" type="password" autocomplete="current-password" placeholder="Senha" aria-label="Senha" minlength="6" />
       <button class="btn btn-primary" value="login">Entrar</button>
