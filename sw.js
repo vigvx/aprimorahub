@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aprimora-v16';
+const CACHE_NAME = 'aprimora-v23';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 
 const ASSETS = [
@@ -38,6 +38,10 @@ const ASSETS = [
   './js/views/tasksView.js',
   './js/views/timerView.js',
   './assets/fundo.svg',
+  './assets/mascote/mascote_04_cofrinho.png',
+  './assets/mascote/mascote_02_foco_fones.png',
+  './assets/mascote/mascote_10_trofeu.png',
+  './assets/mascote/mascote_saudacao.png',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
