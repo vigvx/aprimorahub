@@ -3,8 +3,9 @@ import { formatDisplayDate } from '../domain/dateFormat.js';
 export function renderGoalsView(container, { data, onAddGoal, onUpdateGoalProgress, onDeleteGoal }) {
   container.innerHTML = `
     <article class="card">
-      <div class="calendar-agenda-head">
-        <div>
+      <div class="calendar-agenda-head mascot-heading">
+        <img class="mascot-art mascot-thumb" src="./assets/mascote/mascote_10_trofeu.png" alt="" />
+        <div class="mascot-heading-copy">
           <h3>Metas pessoais</h3>
           <p class="muted">${data.goals.length} meta(s) cadastrada(s)</p>
         </div>
