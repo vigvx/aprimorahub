@@ -280,3 +280,12 @@
 .topbar h1{font-size:clamp(2.1rem,4vw,3rem);line-height:1.15}
 .topbar-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px;margin-left:auto;text-align:right}
 .topbar-actions .muted{margin:0}
+
+/* Metas: progresso de 10 em 10% */
+.goal-card{gap:12px}
+.goal-status{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.goal-percent{font-size:1.6rem}
+.goal-done{font-size:.85rem;color:var(--text-secondary)}
+.goal-slider-row .btn{min-width:56px;min-height:44px;padding:0 10px}
+.goal-slider-row .btn:disabled{opacity:.35;cursor:default}
+.goal-slider-row input[type='range']{min-width:0;height:44px}
