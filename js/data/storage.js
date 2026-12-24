@@ -9,6 +9,7 @@ export function createEmptyData() {
     goals: [],
     transactions: [],
     sessions: [],
+    savingsBoxes: [],
     activeTimer: null,
   };
 }
@@ -55,6 +56,24 @@ function migrateTimer(rawTimer) {
   };
 }
 
+const amount = (value) => Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+
+function migrateBox(box) {
+  return {
+    id: String(box.id ?? crypto.randomUUID()),
+    name: String(box.name ?? '').trim().slice(0, 40) || 'Caixinha',
+    description: String(box.description ?? '').slice(0, 120),
+    icon: String(box.icon ?? '💰').slice(0, 8),
+    color: /^#[0-9a-f]{6}$/i.test(box.color) ? box.color : '#5096f6',
+    targetAmount: amount(box.targetAmount),
+    currentAmount: amount(box.currentAmount),
+    history: (Array.isArray(box.history) ? box.history : [])
+      .filter((h) => h && Number.isFinite(h.amount))
+      .slice(-100)
+      .map((h) => ({ date: String(h.date ?? ''), amount: h.amount })),
+  };
+}
+
 export function migrateData(raw) {
   const base = createEmptyData();
   if (!raw || typeof raw !== 'object') return base;
@@ -69,6 +88,7 @@ export function migrateData(raw) {
     goals: Array.isArray(raw.goals) ? raw.goals : [],
     transactions: Array.isArray(raw.transactions) ? raw.transactions : [],
     sessions: Array.isArray(raw.sessions) ? raw.sessions : [],
+    savingsBoxes: Array.isArray(raw.savingsBoxes) ? raw.savingsBoxes.filter((b) => b && typeof b === 'object').map(migrateBox) : [],
     activeTimer: migrateTimer(raw.activeTimer),
   };
 }
