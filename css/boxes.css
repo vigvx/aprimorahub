@@ -20,3 +20,14 @@
   body[data-view="finances"] .sub-tabs,body[data-view="boxes"] .sub-tabs{display:flex;gap:8px}
   .sub-tabs .pill-tab{flex:1;min-height:40px}
 }
+
+/* Rosca em Finanças */
+.box-donut{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.box-donut h3{margin:0;font-size:1rem}
+.box-donut p{margin:0}
+.box-donut-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+.box-donut-body{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.box-donut-body svg{width:150px;height:150px;margin-inline:auto}
+.box-donut-body ul{flex:1;min-width:220px;list-style:none;margin:0;padding:0}
+.box-donut-body li{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:.9rem}
+.box-donut-body li span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
