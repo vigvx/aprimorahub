@@ -19,7 +19,7 @@ const tooDark = (color) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
 };
-const cents = (value) => Math.round(Number(value || 0) * 100);
+const cents = (value) => Math.round(Number(String(value ?? 0).replace(',', '.')) * 100);
 export const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 const esc = (v) => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
@@ -104,41 +104,56 @@ export function openBoxEditor(box = {}) {
   });
 }
 
-export function renderBoxesView(container, { data, onAdd, onEdit, onDelete, onMove }) {
-  const saved = data.savingsBoxes.reduce((acc, b) => acc + cents(b.currentAmount), 0) / 100;
-  container.innerHTML = `
-    <article class="card box-summary">
-      <div><span class="muted">Saldo livre</span><strong>${money(freeBalance(data))}</strong></div>
-      <div><span class="muted">Total guardado</span><strong>${money(saved)}</strong></div>
-      <button type="button" class="btn btn-primary" data-box-add>+ Nova caixinha</button>
-    </article>
-    <div class="box-grid">
-      ${data.savingsBoxes.map((b) => {
-        const percent = b.targetAmount ? Math.min(100, Math.floor((cents(b.currentAmount) / cents(b.targetAmount)) * 100)) : 0;
-        return `
-        <article class="card box-card" data-box="${esc(b.id)}" style="--box:${esc(b.color)}">
-          <div class="box-head"><span class="box-icon">${esc(b.icon)}</span><strong>${esc(b.name)}</strong></div>
-          ${b.description ? `<p class="muted">${esc(b.description)}</p>` : ''}
-          <strong class="box-value">${money(b.currentAmount)}</strong>
-          ${b.targetAmount ? `<div class="progress-track"><div class="progress-fill" style="width:${percent}%"></div></div><span class="muted">${percent}% de ${money(b.targetAmount)}</span>` : ''}
-          <div class="box-actions">
-            <button type="button" class="btn btn-primary" data-act="deposit">Guardar</button>
-            <button type="button" class="btn btn-secondary" data-act="withdraw">Resgatar</button>
-            <button type="button" class="btn btn-secondary" data-act="edit">Editar</button>
-            <button type="button" class="btn btn-secondary" data-act="delete">Excluir</button>
-          </div>
-        </article>`;
-      }).join('') || '<p class="muted">Nenhuma caixinha criada ainda.</p>'}
-    </div>`;
+export function openMoveModal(box, type = 'deposit', available = 0) {
+  return new Promise((resolve) => {
+    const isDeposit = type === 'deposit';
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop is-open';
+    backdrop.innerHTML = `
+      <form class="modal-card box-form" role="dialog" aria-modal="true" aria-label="${isDeposit ? 'Guardar' : 'Resgatar'}" novalidate>
+        <h2>${isDeposit ? 'Guardar em' : 'Resgatar de'} ${esc(box.name)}</h2>
+        <p class="muted">Disponível: <strong>${money(available)}</strong></p>
+        <label class="field-group">Valor em R$
+          <input class="input" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" />
+        </label>
+        <p class="modal-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
+          <button class="btn btn-primary">${isDeposit ? 'Guardar' : 'Resgatar'}</button>
+        </div>
+      </form>`;
 
-  container.querySelector('[data-box-add]').addEventListener('click', onAdd);
-  container.querySelectorAll('[data-box] [data-act]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.closest('[data-box]').dataset.box;
-      const { act } = btn.dataset;
-      if (act === 'edit') onEdit(id);
-      else if (act === 'delete') onDelete(id);
-      else onMove(id, act);
+    const form = backdrop.querySelector('form');
+    const { amount } = form.elements;
+    const error = form.querySelector('.modal-error');
+    const close = (result) => {
+      backdrop.remove();
+      resolve(result);
+    };
+
+    form.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close]')) close(null);
     });
+    backdrop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') close(null);
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const value = cents(amount.value);
+      if (!(value > 0)) {
+        error.textContent = 'Informe um valor maior que zero.';
+        return;
+      }
+      if (value > cents(available)) {
+        error.textContent = 'Valor maior que o disponível.';
+        return;
+      }
+      close(value / 100);
+    });
+
+    document.body.append(backdrop);
+    amount.focus();
   });
 }
+
+export function renderBoxesView(container, {
