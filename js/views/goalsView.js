@@ -22,9 +22,15 @@ export function renderGoalsView(container, { data, onAddGoal, onUpdateGoalProgre
                       <button type="button" class="icon-btn" data-delete-goal="${escapeAttr(g.id)}" aria-label="Excluir meta">✕</button>
                     </div>
                     <div class="muted">${escapeHtml(g.deadline ? `Prazo: ${formatDisplayDate(g.deadline)}` : 'Sem prazo')}</div>
+                    <div class="goal-status">
+                      <strong class="goal-percent" data-goal-label="${escapeAttr(g.id)}">${Number(g.progress || 0)}%</strong>
+                      ${Number(g.progress) >= 100 ? '<span class="goal-done">Concluída ✓</span>' : ''}
+                    </div>
+                    <div class="progress-track"><div class="progress-fill" data-goal-fill="${escapeAttr(g.id)}" style="width:${Number(g.progress || 0)}%"></div></div>
                     <div class="goal-slider-row">
-                      <input type="range" min="0" max="100" value="${Number(g.progress || 0)}" data-goal-range="${escapeAttr(g.id)}" />
-                      <strong data-goal-label="${escapeAttr(g.id)}">${Number(g.progress || 0)}%</strong>
+                      <button type="button" class="btn btn-secondary" data-goal-step="-10" data-goal-id="${escapeAttr(g.id)}" aria-label="Diminuir 10%" ${Number(g.progress || 0) <= 0 ? 'disabled' : ''}>−10%</button>
+                      <input type="range" min="0" max="100" step="10" value="${Number(g.progress || 0)}" data-goal-range="${escapeAttr(g.id)}" aria-label="Progresso de ${escapeAttr(g.title)}" />
+                      <button type="button" class="btn btn-secondary" data-goal-step="10" data-goal-id="${escapeAttr(g.id)}" aria-label="Aumentar 10%" ${Number(g.progress) >= 100 ? 'disabled' : ''}>+10%</button>
                     </div>
                   </div>
                 `
@@ -40,11 +46,26 @@ export function renderGoalsView(container, { data, onAddGoal, onUpdateGoalProgre
   container.querySelectorAll('[data-goal-range]').forEach((input) => {
     const id = input.dataset.goalRange;
     const label = container.querySelector(`[data-goal-label="${id}"]`);
+    const fill = container.querySelector(`[data-goal-fill="${id}"]`);
     input.addEventListener('input', () => {
       if (label) label.textContent = `${input.value}%`;
+      if (fill) fill.style.width = `${input.value}%`;
     });
     input.addEventListener('change', () => {
       onUpdateGoalProgress(id, Number(input.value));
+    });
+  });
+
+  // valores antigos (ex.: 37%) vão para a dezena seguinte ou anterior
+  container.querySelectorAll('[data-goal-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const goal = data.goals.find((g) => String(g.id) === btn.dataset.goalId);
+      if (!goal) return;
+      const current = Number(goal.progress || 0);
+      const next = Number(btn.dataset.goalStep) > 0
+        ? Math.floor(current / 10) * 10 + 10
+        : Math.ceil(current / 10) * 10 - 10;
+      onUpdateGoalProgress(goal.id, next);
     });
   });
 
