@@ -8,6 +8,7 @@ const SOURCES = [
   { key: 'habits', label: 'Hábito', view: 'tasks', attr: 'data-delete-habit' },
   { key: 'goals', label: 'Meta', view: 'goals', attr: 'data-delete-goal' },
   { key: 'transactions', label: 'Lançamento', view: 'finances', attr: 'data-delete-tx' },
+  { key: 'savingsBoxes', label: 'Caixinha', view: 'boxes', attr: 'data-box' },
 ];
 const plain = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -25,7 +26,7 @@ function goTo(source, item) {
   setTimeout(() => {
     if (source.key === 'transactions') document.querySelector('[data-fin-filter="all"]')?.click();
     const mark = document.querySelector(`#viewContainer [${source.attr}="${CSS.escape(String(item.id))}"]`);
-    const row = mark?.closest('li, .habit-pill-card, .goal-card');
+    const row = mark?.closest('li, .habit-pill-card, .goal-card, .box-card');
     if (!row) return;
     for (let el = row.parentElement; el; el = el.parentElement) {
       if (el.tagName === 'DETAILS') el.open = true;
@@ -63,14 +64,14 @@ function openSearch() {
     results.replaceChildren();
     if (!term) return;
     const found = SOURCES.flatMap((source) => data[source.key]
-      .filter((item) => plain(`${item.title} ${item.category || ''}`).includes(term))
+      .filter((item) => plain(`${item.title || item.name} ${item.category || item.description || ''}`).includes(term))
       .map((item) => ({ source, item })));
     found.slice(0, 30).forEach(({ source, item }) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'event-item search-item';
       const title = document.createElement('strong');
-      title.textContent = item.title;
+      title.textContent = item.title || item.name;
       const info = document.createElement('span');
       info.className = 'muted';
       info.textContent = [source.label, item.date && formatDisplayDate(item.date), item.category].filter(Boolean).join(' · ');
