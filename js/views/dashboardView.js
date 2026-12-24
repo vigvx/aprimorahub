@@ -1,3 +1,4 @@
+import { getDashboardOrder, getHiddenBlocks } from './settingsView.js';
 import { formatDisplayDate, toIsoDate } from '../domain/dateFormat.js';
 
 function getActiveDates(data) {
@@ -149,7 +150,10 @@ export function renderDashboardView(container, { data, selectedDate }) {
           <div class="rings-legend">
             ${rings.map((g) => `<div><span class="ring-dot" style="background:${g.color}"></span>${g.label} <strong>${g.value}/${g.total}</strong></div>`).join('')}
           </div>
-          <button type="button" class="quick-pill-btn" data-add="tasks">+ Tarefa</button>
+          <div class="quick-pills">
+            <button type="button" class="quick-pill-btn" data-add="tasks">+ Tarefa</button>
+            <button type="button" class="quick-pill-btn" data-add="habit">+ Hábito</button>
+          </div>
         </div>
       </article>
 
@@ -209,6 +213,15 @@ export function renderDashboardView(container, { data, selectedDate }) {
     </div>
   `;
 
+  // move os blocos na ordem escolhida (assim o teclado segue a mesma sequência)
+  const grid = container.querySelector('.bento-grid');
+  const hidden = getHiddenBlocks();
+  getDashboardOrder().forEach((id) => {
+    const block = grid.querySelector(`.${id}`);
+    if (hidden.includes(id)) block.remove();
+    else grid.append(block);
+  });
+
   // reaproveita a navegação e o botão de adicionar que já existem
   const goTo = (view) => document.querySelector(`[data-view="${view}"]`)?.click();
   container.querySelectorAll('[data-go]').forEach((card) => {
@@ -223,8 +236,10 @@ export function renderDashboardView(container, { data, selectedDate }) {
   container.querySelectorAll('[data-add]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      goTo(btn.dataset.add);
-      document.getElementById('addOnSelectedDateBtn')?.click();
+      // o hábito não usa o botão do topo: aciona o "+ Novo hábito" da própria aba
+      const habit = btn.dataset.add === 'habit';
+      goTo(habit ? 'tasks' : btn.dataset.add);
+      document.querySelector(habit ? '[data-add-habit]' : '#addOnSelectedDateBtn')?.click();
     });
   });
 
