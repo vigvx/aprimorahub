@@ -1,7 +1,7 @@
 import { doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { db } from './data/firebase.js';
 import { authMessage, createAccount, login, loginWithGoogle, logout, resetPassword, watchSession } from './data/auth.js';
-import { createEmptyData, migrateData, STORAGE_KEY } from './data/storage.js';
+import { createEmptyData, migrateData, saveData, STORAGE_KEY } from './data/storage.js';
 
 const OWNER = 'aprimora_owner';
 const DIRTY = 'aprimora_dirty';
@@ -75,6 +75,7 @@ async function sync() {
     const cloud = migrateData(snap.data());
     next = !mine && hasItems(local) ? merge(cloud, local) : cloud;
   }
+  else next = { ...local, profile: { name: '' } };
   const changed = fingerprint(next) !== fingerprint(local);
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, activeTimer: local.activeTimer }));
   localStorage.setItem(OWNER, uid);
@@ -90,6 +91,34 @@ async function sync() {
 function unlock() {
   ready = true;
   root.classList.remove('locked');
+}
+
+// Só resolve ao recarregar: o app continua bloqueado até a pessoa confirmar o nome
+function askName(user) {
+  gate.innerHTML = `
+    <form class="card gate-card">
+      <h2>Como você quer ser chamado?</h2>
+      <input class="input" name="nickname" maxlength="30" autocomplete="given-name" aria-label="Seu nome" required />
+      <button class="btn btn-primary">Continuar</button>
+    </form>`;
+  const form = gate.querySelector('form');
+  const input = form.elements.nickname;
+  input.value = String(user.displayName || '').trim().split(/\s+/)[0].slice(0, 30);
+  input.focus();
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) return input.focus();
+    form.querySelector('button').disabled = true;
+    saveData({ ...readLocal(), profile: { name } });
+    localStorage.setItem(DIRTY, '1');
+    // sem resposta, o envio é refeito no próximo acesso
+    await Promise.race([
+      push().catch((error) => console.error('Falha ao salvar o nome', error)),
+      new Promise((done) => setTimeout(done, 4000)),
+    ]);
+    window.location.reload();
+  });
 }
 
 function showLogin() {
@@ -160,6 +189,7 @@ watchSession(async (user) => {
   gate.textContent = 'Sincronizando…';
   try {
     await sync();
+    if (navigator.onLine && !readLocal().profile.name) return askName(user);
     unlock();
   } catch (e) {
     console.error(e);
