@@ -407,8 +407,12 @@ async function handleSaveBox(id) {
 }
 
 async function handleMoveBox(id, action) {
+  console.log('handleMoveBox chamado:', id, action, sessionState.data.savingsBoxes);
   const box = sessionState.data.savingsBoxes.find((b) => b.id === id);
-  if (!box) return;
+  if (!box) {
+    console.warn('Caixinha não encontrada para o id:', id);
+    return;
+  }
   const deposit = action === 'deposit';
   const limit = deposit ? Math.max(0, freeBalance(sessionState.data)) : box.currentAmount;
 
@@ -433,8 +437,12 @@ async function handleMoveBox(id, action) {
 }
 
 async function handleDeleteBox(id) {
+  console.log('handleDeleteBox chamado:', id, sessionState.data.savingsBoxes);
   const box = sessionState.data.savingsBoxes.find((b) => b.id === id);
-  if (!box) return;
+  if (!box) {
+    console.warn('Caixinha não encontrada para o id:', id);
+    return;
+  }
   const confirmed = await openDeleteBoxModal(box);
   if (!confirmed) return;
   sessionState.data.savingsBoxes = sessionState.data.savingsBoxes.filter((b) => b.id !== id);
