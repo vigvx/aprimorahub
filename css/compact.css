@@ -36,3 +36,112 @@
   .week-strip{margin-bottom:10px}
   .calendar-weekdays{margin-top:10px}
 }
+
+/* Meu dia: gráfico e resumo acima dos atalhos */
+.bento-grid .bento-rings {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 20px;
+}
+.rings-percent {
+  fill: var(--text-primary);
+  font-size: 17px;
+  font-weight: 700;
+}
+.bento-rings .quick-pills {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0;
+}
+.bento-rings .quick-pill-btn { width: 100%; }
+@media (max-width: 860px) {
+  .bento-grid .bento-rings { gap: 14px 16px; }
+  .bento-grid .bento-rings .rings-svg {
+    width: clamp(112px, 38vw, 160px);
+    height: auto;
+  }
+  .bento-rings .quick-pill-btn { min-height: 44px; }
+}
+
+@media (min-width: 861px) {
+  .bento-grid .bento-rings {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: clamp(24px, 2.4vw, 32px);
+  }
+  .bento-grid .bento-rings .rings-svg {
+    width: clamp(132px, 12vw, 148px);
+    height: auto;
+  }
+}
+
+@media (min-width: 861px) {
+  .bento-grid .bento-streak .streak-top {
+    justify-content: center;
+    gap: clamp(16px, 2vw, 28px);
+  }
+}
+
+/* Mascotes das telas */
+.mascot-art {
+  display: block;
+  object-fit: contain;
+  -webkit-mask-image: radial-gradient(ellipse, #000 58%, transparent 76%);
+  mask-image: radial-gradient(ellipse, #000 58%, transparent 76%);
+}
+.mascot-thumb { width: 80px; height: 80px; flex: none; }
+.mascot-heading { gap: 8px; }
+.mascot-heading-copy { flex: 1; min-width: 110px; }
+.mascot-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  text-align: center;
+}
+.mascot-empty .mascot-art { width: min(160px, 100%); }
+.mascot-empty p { margin: 0; }
+
+/* Cabeçalho e espaçamento no desktop */
+@media (min-width: 861px) {
+  .main-content {
+    max-width: 1320px;
+    padding: 24px clamp(20px, 2.4vw, 36px);
+    gap: 16px;
+  }
+  .topbar { align-items: center; gap: 16px; }
+  .topbar-actions {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-items: end;
+    gap: 6px 8px;
+  }
+  .topbar-actions #currentDateLabel { grid-area: 1 / 1 / 2 / -1; }
+  .topbar-actions #addOnSelectedDateBtn { grid-area: 2 / 1; }
+  .topbar-actions .search-btn { grid-area: 2 / 2; }
+  .dashboard-bottom { margin-top: 12px; gap: 12px; }
+}
+
+.greeting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.greeting h1 { min-width: 0; }
+.greeting-mascot {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  object-fit: contain;
+  -webkit-mask-image: radial-gradient(ellipse, #000 58%, transparent 76%);
+  mask-image: radial-gradient(ellipse, #000 58%, transparent 76%);
+}
+@media (max-width: 860px) {
+  .greeting { gap: 4px; }
+  .greeting-mascot { width: 38px; height: 38px; }
+}
