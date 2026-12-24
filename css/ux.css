@@ -289,3 +289,7 @@
 .goal-slider-row .btn{min-width:56px;min-height:44px;padding:0 10px}
 .goal-slider-row .btn:disabled{opacity:.35;cursor:default}
 .goal-slider-row input[type='range']{min-width:0;height:44px}
+
+/* Meu dia: atalhos lado a lado */
+.quick-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.quick-pills .quick-pill-btn{margin:0;min-height:40px}
