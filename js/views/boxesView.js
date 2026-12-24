@@ -2,7 +2,8 @@
 import { toIsoDate } from '../domain/dateFormat.js';
 
 const HUES = [['Azul', 217], ['Verde', 142], ['Vermelho', 0], ['Laranja', 25], ['Roxo', 270], ['Rosa', 330], ['Ciano', 188], ['Âmbar', 43]];
-const SHADES = [46, 51, 56, 61, 66, 71, 76, 81]; // luminosidade: nenhum tom perto do preto
+const NEUTRALS = ['#ffffff', '#eeeeee', '#dddddd', '#cccccc', '#bbbbbb', '#aaaaaa', '#999999', '#888888', '#777777'];
+const SHADES = [41, 46, 51, 56, 61, 66, 71, 76, 81]; // luminosidade: nenhum tom perto do preto
 const ICONS = ['💰', '🛟', '✈️', '🏠', '🚗', '🎓', '💻', '🎁'];
 
 function hex(hue, light) {
@@ -19,6 +20,17 @@ const tooDark = (color) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
 };
+function boxInk(color) {
+  const hexColor = /^#([0-9a-f]{6})$/i.exec(String(color));
+  if (!hexColor) return '#ffffff';
+  const rgb = [0, 2, 4].map((i) => {
+    const c = parseInt(hexColor[1].slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  return luminance > 0.179 ? '#000000' : '#ffffff';
+}
+
 const cents = (value) => Math.round(Number(String(value ?? 0).replace(',', '.')) * 100);
 export const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 const esc = (v) => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -46,7 +58,7 @@ export function openBoxEditor(box = {}) {
         <label class="field-group">Descrição (opcional)<input class="input" name="description" maxlength="120" /></label>
         <label class="field-group">Meta em R$ (opcional)<input class="input" name="target" type="number" min="0" step="0.01" inputmode="decimal" /></label>
         <div class="box-options" data-icons>${ICONS.map((i) => `<button type="button" class="box-option" data-icon="${i}">${i}</button>`).join('')}</div>
-        <div class="box-options">${HUES.map(([name, hue]) => `<button type="button" class="box-swatch" data-hue="${hue}" style="background:${hex(hue, 61)}" aria-label="${name}"></button>`).join('')}</div>
+        <div class="box-options">${HUES.map(([name, hue]) => `<button type="button" class="box-swatch" data-hue="${hue}" style="background:${hex(hue, 61)}" aria-label="${name}"></button>`).join('')}<button type="button" class="box-swatch" data-neutral style="background:#ffffff" aria-label="Branco e cinza"></button></div>
         <div class="box-options" data-shades></div>
         <label class="box-custom">Cor personalizada <input type="color" /></label>
         <p class="modal-error" role="alert"></p>
@@ -70,17 +82,22 @@ export function openBoxEditor(box = {}) {
       form.querySelectorAll('[data-color]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.color === color));
     };
     const shades = (hue) => {
-      form.querySelector('[data-shades]').innerHTML = SHADES.map((light, i) =>
-        `<button type="button" class="box-swatch" data-color="${hex(hue, light)}" style="background:${hex(hue, light)}" aria-label="Tom ${i + 1}"></button>`).join('');
+      const colors = hue === null ? NEUTRALS : SHADES.map((light) => hex(hue, light));
+      form.querySelector('[data-shades]').innerHTML = colors.map((shade, i) =>
+        `<button type="button" class="box-swatch" data-color="${shade}" style="background:${shade}" aria-label="Tom ${i + 1}"></button>`).join('');
     };
     const close = (result) => {
       backdrop.remove();
       resolve(result);
     };
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) close(null);
+    });
 
     form.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
+      if ('neutral' in btn.dataset) { shades(null); color = '#ffffff'; }
       if (btn.dataset.hue) { shades(Number(btn.dataset.hue)); color = hex(Number(btn.dataset.hue), 61); }
       if (btn.dataset.color) color = btn.dataset.color;
       if (btn.dataset.icon) icon = btn.dataset.icon;
@@ -98,9 +115,12 @@ export function openBoxEditor(box = {}) {
     });
 
     document.body.append(backdrop);
-    shades(217);
+    shades(NEUTRALS.includes(color.toLowerCase()) ? null : 217);
     mark();
-    name.focus();
+    if (matchMedia('(pointer: coarse)').matches) {
+      form.tabIndex = -1;
+      form.focus({ preventScroll: true });
+    } else name.focus();
   });
 }
 
@@ -116,6 +136,11 @@ export function openMoveModal(box, type = 'deposit', available = 0) {
         <label class="field-group">Valor em R$
           <input class="input" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" />
         </label>
+        <div class="box-quick" role="group" aria-label="Atalhos de valor">
+          <button type="button" class="btn btn-secondary" data-quick="50">+ R$ 50</button>
+          <button type="button" class="btn btn-secondary" data-quick="100">+ R$ 100</button>
+          <button type="button" class="btn btn-secondary" data-quick="all">Tudo</button>
+        </div>
         <p class="modal-error" role="alert"></p>
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
@@ -130,10 +155,31 @@ export function openMoveModal(box, type = 'deposit', available = 0) {
       backdrop.remove();
       resolve(result);
     };
-
-    form.addEventListener('click', (e) => {
-      if (e.target.closest('[data-close]')) close(null);
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) close(null);
     });
+
+    const limit = Math.max(0, cents(available));
+    const quickButtons = [...form.querySelectorAll('[data-quick]')];
+    const updateQuick = () => {
+      const current = Math.max(0, cents(amount.value) || 0);
+      quickButtons.forEach((btn) => {
+        const increment = Number(btn.dataset.quick) * 100;
+        btn.disabled = btn.dataset.quick === 'all' ? limit <= 0 : current + increment > limit;
+      });
+    };
+    amount.addEventListener('input', () => { error.textContent = ''; updateQuick(); });
+    form.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close]')) return close(null);
+      const quick = e.target.closest('[data-quick]');
+      if (!quick || quick.disabled) return;
+      const current = Math.max(0, cents(amount.value) || 0);
+      const next = quick.dataset.quick === 'all' ? limit : current + Number(quick.dataset.quick) * 100;
+      amount.value = (next / 100).toFixed(2);
+      error.textContent = '';
+      updateQuick();
+    });
+    updateQuick();
     backdrop.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') close(null);
     });
@@ -152,7 +198,10 @@ export function openMoveModal(box, type = 'deposit', available = 0) {
     });
 
     document.body.append(backdrop);
-    amount.focus();
+    if (matchMedia('(pointer: coarse)').matches) {
+      form.tabIndex = -1;
+      form.focus({ preventScroll: true });
+    } else amount.focus();
   });
 }
 
@@ -176,7 +225,8 @@ export function openDeleteBoxModal(box) {
     };
 
     backdrop.addEventListener('click', (e) => {
-      if (e.target.closest('[data-close]')) close(false);
+      if (e.target === backdrop) close(false);
+      else if (e.target.closest('[data-close]')) close(false);
       else if (e.target.closest('[data-confirm]')) close(true);
     });
     backdrop.addEventListener('keydown', (e) => {
@@ -200,8 +250,8 @@ export function renderBoxesView(container, { data, onAdd, onEdit, onDelete, onMo
       ${data.savingsBoxes.map((b) => {
         const percent = b.targetAmount ? Math.min(100, Math.floor((cents(b.currentAmount) / cents(b.targetAmount)) * 100)) : 0;
         return `
-        <article class="card box-card" data-box="${esc(b.id)}" style="--box:${esc(b.color)}">
-          <div class="box-head"><span class="box-icon">${esc(b.icon)}</span><strong>${esc(b.name)}</strong></div>${b.description ? `<p class="muted">${esc(b.description)}</p>` : ''}
+        <article class="card box-card" data-box="${esc(b.id)}" style="--box:${esc(b.color)};--box-ink:${boxInk(b.color)}">
+          <div class="box-head"><strong class="box-name-pill"><span class="box-icon">${esc(b.icon)}</span>${esc(b.name)}</strong></div>${b.description ? `<p class="muted">${esc(b.description)}</p>` : ''}
           <strong class="box-value">${money(b.currentAmount)}</strong>${b.targetAmount ? `<div class="progress-track"><div class="progress-fill" style="width:${percent}%"></div></div><span class="muted">${percent}% de ${money(b.targetAmount)}</span>` : ''}
           <div class="box-actions">
             <button type="button" class="btn btn-primary" data-act="deposit">Guardar</button>
