@@ -60,15 +60,6 @@
   border: 1px solid color-mix(in srgb, var(--box-ink, #fff) 18%, transparent);
 }
 .box-card .muted { color: inherit; opacity: .85; }
-.box-name-pill {
-  display: inline-block;
-  min-width: 0;
-  padding: 5px 14px;
-  border-radius: 999px;
-  background: var(--box-ink, #fff);
-  color: var(--box, #111);
-  line-height: 1.35;
-}
 .box-card .progress-track {
   background: color-mix(in srgb, var(--box-ink, #fff) 22%, transparent);
 }
@@ -79,8 +70,6 @@
   border: 1px solid color-mix(in srgb, var(--box-ink, #fff) 30%, transparent);
 }
 
-.box-name-pill{display:inline-flex;align-items:center;gap:8px;font-size:1.15rem;padding:6px 16px}
-.box-name-pill .box-icon{font-size:1.35rem;line-height:1}
 
 /* Seletor de cor personalizado */
 .box-custom { min-height: 44px; }
@@ -112,4 +101,17 @@
 .box-card .box-actions [data-act="deposit"]:focus-visible {
   outline: 2px solid var(--box-ink, #fff);
   outline-offset: 2px;
+}
+
+/* Nome sem pílula e contraste do botão Guardar */
+.box-card .box-head .box-icon { font-size: 1.35rem; line-height: 1; }
+.box-card .box-actions [data-act="deposit"] {
+  background: #fff;
+  color: #111;
+  border: 1px solid #fff;
+}
+.box-card.is-neutral .box-actions [data-act="deposit"] {
+  background: #111;
+  color: #fff;
+  border-color: #111;
 }
