@@ -91,8 +91,9 @@ export function renderTimerView(
       </article>
 
       <article class="card">
-        <div class="calendar-agenda-head">
-          <div>
+        <div class="calendar-agenda-head mascot-heading">
+          <img class="mascot-art mascot-thumb" src="./assets/mascote/mascote_02_foco_fones.png" alt="" />
+          <div class="mascot-heading-copy">
             <h3>Sessões registradas</h3>
             <p class="muted">${data.sessions.length} sessão(ões)</p>
           </div>
