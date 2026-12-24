@@ -47,12 +47,6 @@ function compact() {
   const next = all('.task-section-title')[1];
   if (next) fold('next', 'Próximos dias', [next, next.nextElementSibling]);
 
-  // Metas
-  all('.goal-slider-row').forEach((row) => {
-    const input = row.querySelector('input');
-    fold(`goal-${input.dataset.goalRange}`, `Progresso: ${input.value}%`, [row]);
-  });
-
   // Finanças
   fold('charts', 'Gráficos e categorias', all('.fin-chart-card'));
   if (one('[data-fin-filter]')) {
