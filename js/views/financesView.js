@@ -14,184 +14,157 @@ function formatCents(cents) {
 
 let activeFinanceFilter = 'all';
 
-const CHART_PERIODS = { day: 'Dia', week: 'Semana', month: 'Mês', year: 'Ano' };
-const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-let activeChartPeriod = 'month';
+// Gráfico de saldo acumulado, no estilo de cotação
+const PERIODS = [['7D', 0], ['1M', 1], ['3M', 3], ['6M', 6], ['1A', 12], ['Máx', null]];
+let activePeriod = '1M';
+let categoriesOpen = null;
 
 const signed = (t) => (t.type === 'expense' ? -toCents(t) : toCents(t));
-const sum = (list) => list.reduce((acc, t) => acc + signed(t), 0);
+const compactMoney = (cents) => new Intl.NumberFormat('pt-BR', {
+  style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1,
+}).format(cents / 100);
 
-// Data de referência: hoje no mês atual; em outro mês, o último lançamento dele
-function getAnchor(all, month) {
-  const today = toIsoDate();
-  if (today.startsWith(month)) return today;
-  const dates = all.map((t) => String(t.date)).filter((d) => d.startsWith(month)).sort();
-  return dates.pop() || `${month}-01`;
-}
-
-// Saldo acumulado dentro do período escolhido
-function buildSeries(all, month) {
-  const anchor = getAnchor(all, month);
-  const today = toIsoDate();
-  const onDate = (iso) => all.filter((t) => t.date === iso);
-  let slots = [];
-  let caption = '';
-
-  if (activeChartPeriod === 'day') {
-    slots = [{ label: 'início', items: [] }].concat(
-      onDate(anchor).map((t) => ({ label: t.title, items: [t] }))
-    );
-    caption = formatDisplayDate(anchor);
-  } else if (activeChartPeriod === 'year') {
-    const year = anchor.slice(0, 4);
-    slots = MONTHS.map((label, i) => {
-      const key = `${year}-${String(i + 1).padStart(2, '0')}`;
-      return { label, key, items: all.filter((t) => String(t.date).startsWith(key)) };
-    });
-    caption = year;
-  } else {
-    const start = parseIsoDate(anchor);
-    let length = 7;
-    if (activeChartPeriod === 'week') {
-      start.setDate(start.getDate() - start.getDay());
-    } else {
-      length = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
-      start.setDate(1);
-    }
-    slots = Array.from({ length }, (_, i) => {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      const iso = toIsoDate(d);
-      return { label: formatDisplayDate(iso).slice(0, 5), key: iso, items: onDate(iso) };
-    });
-    caption = activeChartPeriod === 'week'
-      ? `${slots[0].label} a ${slots[6].label}`
-      : formatMonthDotYear(month);
+// Um ponto por dia; o valor inicial soma tudo o que veio antes do período
+function buildSeries(all) {
+  const end = parseIsoDate(toIsoDate());
+  const months = PERIODS.find(([name]) => name === activePeriod)[1];
+  let start = new Date(end);
+  if (months === 0) start.setDate(end.getDate() - 6);
+  else if (months) start.setMonth(end.getMonth() - months);
+  else {
+    const first = all.map((t) => String(t.date)).sort()[0];
+    start.setDate(end.getDate() - 6);
+    if (first && first < toIsoDate(start)) start = parseIsoDate(first);
   }
-
-  // A linha para em hoje ou no último lançamento do período
-  let end = slots.length;
-  if (activeChartPeriod !== 'day') {
-    while (end > 1 && !slots[end - 1].items.length && slots[end - 1].key > today) end -= 1;
-  }
+  const from = toIsoDate(start);
+  const perDay = {};
   let total = 0;
-  const points = slots.slice(0, end).map((slot) => {
-    total += sum(slot.items);
-    return { label: slot.label, total };
+  all.forEach((t) => {
+    if (String(t.date) < from) total += signed(t);
+    else perDay[t.date] = (perDay[t.date] || 0) + signed(t);
   });
-  return { points, slots, caption };
+  const points = [];
+  for (const day = start; day <= end; day.setDate(day.getDate() + 1)) {
+    const iso = toIsoDate(day);
+    total += perDay[iso] || 0;
+    points.push({ iso, total });
+  }
+  return points;
 }
 
-function renderChart(all, monthItems, month) {
+function scale(points) {
+  let min = Math.min(...points.map((p) => p.total));
+  let max = Math.max(...points.map((p) => p.total));
+  const pad = (max - min) * 0.1 || Math.abs(max) * 0.1 || 100;
+  min -= pad;
+  max += pad;
+  return {
+    min,
+    max,
+    x: (i) => (i / (points.length - 1)) * 100,
+    y: (v) => ((max - v) / (max - min)) * 100,
+  };
+}
+
+function renderChart(all, monthItems) {
   if (!all.length) return '';
-  const { points, slots, caption } = buildSeries(all, month);
-  const max = Math.max(0, ...points.map((p) => p.total));
-  const min = Math.min(0, ...points.map((p) => p.total));
-  const x = (i) => (slots.length > 1 ? (i / (slots.length - 1)) * 1000 : 0);
-  const y = (v) => 210 - ((v - min) / (max - min || 1)) * 200;
+  const points = buildSeries(all);
+  const { min, max, x, y } = scale(points);
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.total)}`).join('');
   const last = points[points.length - 1];
+  const long = points.length > 200;
+  const axisDate = (iso) => {
+    const [year, month, day] = iso.split('-');
+    return long ? `${month}/${year.slice(2)}` : `${day}/${month}`;
+  };
+  const ticks = [0, 1, 2, 3].map((i) => points[Math.round((i * (points.length - 1)) / 3)]);
 
   const byCategory = {};
-  monthItems
-    .filter((t) => t.type === 'expense')
-    .forEach((t) => {
-      const key = t.category || 'Geral';
-      byCategory[key] = (byCategory[key] || 0) + toCents(t);
-    });
+  monthItems.filter((t) => t.type === 'expense').forEach((t) => {
+    const key = t.category || 'Geral';
+    byCategory[key] = (byCategory[key] || 0) + toCents(t);
+  });
   const categories = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
   const spent = categories.reduce((acc, [, v]) => acc + v, 0);
-  const axis = slots.length > 1
-    ? [slots[0], slots[Math.floor((slots.length - 1) / 2)], slots[slots.length - 1]]
-    : slots;
+  const open = categoriesOpen ?? !window.matchMedia('(max-width: 860px)').matches;
 
   return `
     <article class="card fin-chart-card">
-      <div class="fin-chart-head">
-        <h3>Evolução do saldo</h3>
-        <div class="finance-tabs">
-          ${Object.entries(CHART_PERIODS)
-            .map(([key, name]) => `<button type="button" class="pill-tab ${activeChartPeriod === key ? 'active' : ''}" data-period="${key}" aria-pressed="${activeChartPeriod === key}">${name}</button>`)
-            .join('')}
-        </div>
+      <span class="muted">Saldo acumulado</span>
+      <strong class="fin-value">${formatCents(last.total)}</strong>
+      <span class="muted" data-chart-label>Hoje</span>
+      <div class="fin-periods" role="group" aria-label="Período">
+        ${PERIODS.map(([name]) => `<button type="button" class="pill-tab ${activePeriod === name ? 'active' : ''}" data-period="${name}" aria-pressed="${activePeriod === name}">${name}</button>`).join('')}
       </div>
-      <div class="fin-chart-head fin-chart-sub">
-        <span class="muted">${escapeHtml(caption)}</span>
-        <span data-chart-label>${formatCents(last.total)}</span>
-      </div>
-      <div class="fin-chart" data-chart data-slots="${slots.length}" data-min="${min}" data-max="${max}">
-        <div class="fin-plot">
-        <svg viewBox="0 0 1000 220" preserveAspectRatio="none" role="img" aria-label="Saldo acumulado no período">
-          <defs>
-            <linearGradient id="finArea" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#fff" stop-opacity=".22"/>
-              <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-            </linearGradient>
-          </defs>
-          <line x1="0" x2="1000" y1="${y(0)}" y2="${y(0)}" class="fin-zero"/>
-          <path d="${line}L${x(points.length - 1)} ${y(0)}L0 ${y(0)}Z" fill="url(#finArea)"/>
-          <path d="${line}" class="fin-line"/>
-        </svg>
+      <div class="fin-chart">
+        <div class="fin-yaxis"><span>${compactMoney(max)}</span><span>${compactMoney((max + min) / 2)}</span><span>${compactMoney(min)}</span></div>
+        <div class="fin-plot" data-chart>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Evolução do saldo acumulado">
+            <defs><linearGradient id="finArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fafafa" stop-opacity=".28"/>
+              <stop offset="1" stop-color="#fafafa" stop-opacity="0"/>
+            </linearGradient></defs>
+            <path d="${line}L100 100L0 100Z" fill="url(#finArea)"/>
+            <path d="${line}" class="fin-line"/>
+          </svg>
           <span class="fin-guide" data-guide hidden></span>
-          <span class="fin-dot" data-dot hidden></span>
+          <span class="fin-dot" data-dot style="left:100%;top:${y(last.total)}%"></span>
         </div>
-        <div class="fin-axis">${axis.map((a) => `<span>${escapeHtml(a.label)}</span>`).join('')}</div>
+        <div class="fin-axis">${ticks.map((p) => `<span>${axisDate(p.iso)}</span>`).join('')}</div>
       </div>
     </article>
     ${categories.length
-      ? `<article class="card fin-chart-card">
-          <h3>Despesas por categoria no mês</h3>
-          ${categories
-            .map(([name, value]) => `
-              <div class="fin-cat">
-                <div class="fin-chart-head"><span>${escapeHtml(name)}</span><strong>${formatCents(value)}</strong></div>
-                <div class="progress-track"><div class="progress-fill" style="width:${(value / spent) * 100}%"></div></div>
-              </div>`)
-            .join('')}
-        </article>`
+      ? `<details class="card fin-chart-card fin-categories" ${open ? 'open' : ''}>
+          <summary>Despesas por categoria no mês</summary>
+          ${categories.map(([name, value]) => `
+            <div class="fin-cat">
+              <div class="fin-cat-head"><span>${escapeHtml(name)}</span><strong>${formatCents(value)}</strong></div>
+              <div class="progress-track"><div class="progress-fill" style="width:${(value / spent) * 100}%"></div></div>
+            </div>`).join('')}
+        </details>`
       : ''}
   `;
 }
 
-function bindChart(container, all, month, rerender) {
+function bindChart(container, all, rerender) {
   container.querySelectorAll('[data-period]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      activeChartPeriod = btn.dataset.period;
+      activePeriod = btn.dataset.period;
       rerender();
     });
   });
-  const chart = container.querySelector('[data-chart]');
-  if (!chart) return;
-  const label = container.querySelector('[data-chart-label]');
-  const { points } = buildSeries(all, month);
-  const guide = chart.querySelector('[data-guide]');
-  const dot = chart.querySelector('[data-dot]');
-  const slotCount = Number(chart.dataset.slots);
-  const min = Number(chart.dataset.min);
-  const range = Number(chart.dataset.max) - min || 1;
+  const categories = container.querySelector('.fin-categories');
+  categories?.addEventListener('toggle', () => { categoriesOpen = categories.open; });
 
-  const show = (e) => {
-    const box = chart.getBoundingClientRect();
-    const raw = Math.round(((e.clientX - box.left) / box.width) * (slotCount - 1));
-    const i = Math.min(points.length - 1, Math.max(0, raw));
-    const p = points[i];
-    const left = slotCount > 1 ? (i / (slotCount - 1)) * 100 : 0;
-    const top = ((210 - ((p.total - min) / range) * 200) / 220) * 100;
-    guide.style.left = `${left}%`;
-    dot.style.left = `${left}%`;
-    dot.style.top = `${top}%`;
-    guide.hidden = false;
-    dot.hidden = false;
-    label.textContent = `${p.label}: ${formatCents(p.total)}`;
+  const plot = container.querySelector('[data-chart]');
+  if (!plot) return;
+  const points = buildSeries(all);
+  const { x, y } = scale(points);
+  const label = container.querySelector('[data-chart-label]');
+  const value = container.querySelector('.fin-value');
+  const guide = plot.querySelector('[data-guide]');
+  const dot = plot.querySelector('[data-dot]');
+
+  const select = (i) => {
+    const point = points[i];
+    dot.style.left = guide.style.left = `${x(i)}%`;
+    dot.style.top = `${y(point.total)}%`;
+    value.textContent = formatCents(point.total);
+    label.textContent = i === points.length - 1 ? 'Hoje' : formatDisplayDate(point.iso);
   };
-  chart.addEventListener('pointermove', show);
-  chart.addEventListener('pointerleave', (e) => {
-    if (e.pointerType !== 'mouse') return; // no toque, o ponto continua visível
+  const show = (e) => {
+    const box = plot.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+    guide.hidden = false;
+    select(Math.round(ratio * (points.length - 1)));
+  };
+  plot.addEventListener('pointerdown', show);
+  plot.addEventListener('pointermove', show);
+  plot.addEventListener('pointerleave', (e) => {
+    if (e.pointerType !== 'mouse') return; // no toque, o ponto escolhido continua visível
     guide.hidden = true;
-    dot.hidden = true;
-    label.textContent = formatCents(points[points.length - 1].total);
+    select(points.length - 1);
   });
-  chart.addEventListener('pointerdown', show);
 }
 
 export function renderFinancesView(
@@ -231,7 +204,7 @@ export function renderFinancesView(
       <button type="button" class="finance-lime-pill" data-add-tx>+ Novo lançamento</button>
     </div>
 
-    ${renderChart(data.transactions, monthItems, selectedMonth)}
+    ${renderChart(data.transactions.filter((t) => String(t.date) <= toIsoDate()), monthItems)}
 
     <article class="card" style="margin-top: 16px;">
       <div class="calendar-agenda-head">
@@ -276,7 +249,7 @@ export function renderFinancesView(
     </article>
   `;
 
-  bindChart(container, data.transactions, selectedMonth, () =>
+  bindChart(container, data.transactions.filter((t) => String(t.date) <= toIsoDate()), () =>
     renderFinancesView(container, { data, selectedMonth, onChangeMonth, onAddTransaction, onDeleteTransaction })
   );
 
