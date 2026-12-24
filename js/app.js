@@ -1,700 +1,194 @@
-import { getCategories, getTimerSeconds, renderSettingsView } from './views/settingsView.js';
-import { playDoneSound, primeAudio, tapFeedback, timerVibration } from './domain/feedback.js';
-import './components/search.js';
-import { notifyTimerDone } from './domain/notifications.js';
-import { generateTransactions, recurrenceProps, REPEAT_FIELD, repeats, scheduleNextTask } from './domain/recurrence.js';
-import { freeBalance, money, openBoxEditor, renderBoxesView } from './views/boxesView.js';
-import { loadData, saveData } from './data/storage.js';
-import { openModal } from './components/modal.js';
-import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
-import { renderDashboardView } from './views/dashboardView.js';
-import { renderCalendarView } from './views/calendarView.js';
-import { formatClock, getTimerDisplaySeconds, renderTimerView } from './views/timerView.js';
-import { renderTasksView } from './views/tasksView.js';
-import { renderGoalsView } from './views/goalsView.js';
-import { renderFinancesView } from './views/financesView.js';
+// Caixinhas: reservas separadas do saldo livre, sem criar lançamentos
+import { toIsoDate } from '../domain/dateFormat.js';
 
-const TOP_ACTION_LABELS = {
-  dashboard: '+ Novo compromisso',
-  calendar: '+ Novo compromisso',
-  timer: '+ Registrar sessão',
-  tasks: '+ Nova tarefa',
-  goals: '+ Nova meta',
-  finances: '+ Novo lançamento',
-  boxes: '+ Nova caixinha',
-};
+const HUES = [['Azul', 217], ['Verde', 142], ['Vermelho', 0], ['Laranja', 25], ['Roxo', 270], ['Rosa', 330], ['Ciano', 188], ['Âmbar', 43]];
+const SHADES = [46, 51, 56, 61, 66, 71, 76, 81]; // luminosidade: nenhum tom perto do preto
+const ICONS = ['💰', '🛟', '✈️', '🏠', '🚗', '🎓', '💻', '🎁'];
 
-function createDefaultTimer() {
-  return {
-    mode: 'pomodoro',
-    targetSeconds: getTimerSeconds('pomodoro'),
-    elapsedSeconds: 0,
-    running: false,
-    startedAtMs: null,
-    activity: 'Sessão de foco',
-    category: 'Estudos',
+function hex(hue, light) {
+  const l = light / 100;
+  const f = (n) => {
+    const k = (n + hue / 30) % 12;
+    const c = l - 0.75 * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255).toString(16).padStart(2, '0');
   };
+  return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-const initialData = loadData();
-
-const sessionState = {
-  currentView: 'dashboard',
-  selectedDate: toIsoDate(),
-  selectedMonth: toIsoDate().slice(0, 7),
-  data: initialData,
-  timer: initialData.activeTimer || createDefaultTimer(),
+const tooDark = (color) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
 };
+const cents = (value) => Math.round(Number(String(value ?? 0).replace(',', '.')) * 100);
+export const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+const esc = (v) => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-let timerTickId = null;
-
-function showToast(message) {
-  const toast = document.getElementById('toast');
-  if (!toast) return;
-  toast.textContent = message;
-  toast.classList.add('show');
-  window.clearTimeout(showToast._timer);
-  showToast._timer = window.setTimeout(() => {
-    toast.classList.remove('show');
-  }, 2400);
+// Lançamentos até hoje menos o que está guardado
+export function freeBalance(data) {
+  const today = toIsoDate();
+  const total = data.transactions
+    .filter((t) => String(t.date) <= today)
+    .reduce((acc, t) => {
+      const value = typeof t.amountCents === 'number' ? t.amountCents : cents(t.amount);
+      return acc + (t.type === 'expense' ? -value : value);
+    }, 0);
+  return (total - data.savingsBoxes.reduce((acc, b) => acc + cents(b.currentAmount), 0)) / 100;
 }
 
-function updateHeader() {
-  const greeting = document.getElementById('greetingTitle');
-  const dateLabel = document.getElementById('currentDateLabel');
-  const addBtn = document.getElementById('addOnSelectedDateBtn');
-  const name = sessionState.data.profile?.name;
+export function openBoxEditor(box = {}) {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop is-open';
+    backdrop.innerHTML = `
+      <form class="modal-card box-form" role="dialog" aria-modal="true" aria-label="Caixinha" novalidate>
+        <h2>${box.id ? 'Editar' : 'Nova'} caixinha</h2>
+        <label class="field-group">Nome<input class="input" name="name" maxlength="40" placeholder="Ex.: Viagem" /></label>
+        <label class="field-group">Descrição (opcional)<input class="input" name="description" maxlength="120" /></label>
+        <label class="field-group">Meta em R$ (opcional)<input class="input" name="target" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        <div class="box-options" data-icons>${ICONS.map((i) => `<button type="button" class="box-option" data-icon="${i}">${i}</button>`).join('')}</div>
+        <div class="box-options">${HUES.map(([name, hue]) => `<button type="button" class="box-swatch" data-hue="${hue}" style="background:${hex(hue, 61)}" aria-label="${name}"></button>`).join('')}</div>
+        <div class="box-options" data-shades></div>
+        <label class="box-custom">Cor personalizada <input type="color" /></label>
+        <p class="modal-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
+          <button class="btn btn-primary">Salvar</button>
+        </div>
+      </form>`;
+    const form = backdrop.querySelector('form');
+    const { name, description, target } = form.elements;
+    const custom = form.querySelector('[type="color"]');
+    let color = box.color || hex(217, 61);
+    let icon = box.icon || ICONS[0];
+    name.value = box.name || '';
+    description.value = box.description || '';
+    target.value = box.targetAmount || '';
 
-  if (greeting) greeting.textContent = name ? `Olá, ${name}` : 'Olá';
-  if (dateLabel) {
-    const todayFormatted = formatDisplayDate(new Date());
-    const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
-    dateLabel.textContent =
-      selectedFormatted === todayFormatted
-        ? todayFormatted
-        : `${todayFormatted} · Data selecionada: ${selectedFormatted}`;
-  }
-  if (addBtn) {
-    addBtn.textContent = TOP_ACTION_LABELS[sessionState.currentView] || '+ Adicionar';
-  }
-}
+    const mark = () => {
+      custom.value = color;
+      form.querySelectorAll('[data-icon]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.icon === icon));
+      form.querySelectorAll('[data-color]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.color === color));
+    };
+    const shades = (hue) => {
+      form.querySelector('[data-shades]').innerHTML = SHADES.map((light, i) =>
+        `<button type="button" class="box-swatch" data-color="${hex(hue, light)}" style="background:${hex(hue, light)}" aria-label="Tom ${i + 1}"></button>`).join('');
+    };
+    const close = (result) => {
+      backdrop.remove();
+      resolve(result);
+    };
 
-function syncNavButtons() {
-  document.querySelectorAll('[data-view]').forEach((btn) => {
-    const inBoxes = sessionState.currentView === 'boxes' && btn.classList.contains('bottom-btn');
-    btn.classList.toggle('active', btn.dataset.view === (inBoxes ? 'finances' : sessionState.currentView));
+    form.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.hue) { shades(Number(btn.dataset.hue)); color = hex(Number(btn.dataset.hue), 61); }
+      if (btn.dataset.color) color = btn.dataset.color;
+      if (btn.dataset.icon) icon = btn.dataset.icon;
+      if ('close' in btn.dataset) return close(null);
+      mark();
+    });
+    custom.addEventListener('input', () => { color = custom.value; mark(); });
+    backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const error = form.querySelector('.modal-error');
+      if (!name.value.trim()) error.textContent = 'Informe um nome.';
+      else if (tooDark(color)) error.textContent = 'Essa cor é escura demais para o fundo. Escolha outra.';
+      else close({ name: name.value.trim(), description: description.value.trim(), icon, color, targetAmount: Math.max(0, cents(target.value) / 100) });
+    });
+
+    document.body.append(backdrop);
+    shades(217);
+    mark();
+    name.focus();
   });
 }
 
-function saveTimerSnapshot() {
-  sessionState.data.activeTimer = { ...sessionState.timer };
-  sessionState.data = saveData(sessionState.data);
-}
+export function openMoveModal(box, type = 'deposit', available = 0) {
+  return new Promise((resolve) => {
+    const isDeposit = type === 'deposit';
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop is-open';
+    backdrop.innerHTML = `
+      <form class="modal-card box-form" role="dialog" aria-modal="true" aria-label="${isDeposit ? 'Guardar' : 'Resgatar'}" novalidate>
+        <h2>${isDeposit ? 'Guardar em' : 'Resgatar de'} ${esc(box.name)}</h2>
+        <p class="muted">Disponível: <strong>${money(available)}</strong></p>
+        <label class="field-group">Valor em R$
+          <input class="input" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" />
+        </label>
+        <p class="modal-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
+          <button class="btn btn-primary">${isDeposit ? 'Guardar' : 'Resgatar'}</button>
+        </div>
+      </form>`;
 
-function persistAndRender(message) {
-  sessionState.data.activeTimer = { ...sessionState.timer };
-  sessionState.data = saveData(sessionState.data);
-  if (message) showToast(message);
-  renderView();
-}
+    const form = backdrop.querySelector('form');
+    const { amount } = form.elements;
+    const error = form.querySelector('.modal-error');
+    const close = (result) => {
+      backdrop.remove();
+      resolve(result);
+    };
 
-function stopTimerInterval() {
-  if (timerTickId !== null) {
-    window.clearInterval(timerTickId);
-    timerTickId = null;
-  }
-}
-
-function syncTimerElapsed() {
-  const t = sessionState.timer;
-  if (!t.running || !t.startedAtMs) return;
-  const now = Date.now();
-  const deltaSec = Math.max(0, Math.floor((now - t.startedAtMs) / 1000));
-  if (deltaSec > 0) {
-    t.elapsedSeconds += deltaSec;
-    t.startedAtMs = now;
-  }
-}
-
-function startTimerInterval() {
-  stopTimerInterval();
-  timerTickId = window.setInterval(() => {
-    const t = sessionState.timer;
-    if (!t.running) {
-      stopTimerInterval();
-      return;
-    }
-
-    if (t.mode !== 'stopwatch') {
-      const displaySec = getTimerDisplaySeconds(t);
-      if (displaySec <= 0) {
-        t.elapsedSeconds = t.targetSeconds;
-        playDoneSound();
-        timerVibration();
-        notifyTimerDone(t.activity);
-        finishCurrentTimerSession();
+    form.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close]')) close(null);
+    });
+    backdrop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') close(null);
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const value = cents(amount.value);
+      if (!(value > 0)) {
+        error.textContent = 'Informe um valor maior que zero.';
         return;
       }
-    }
-
-    if (sessionState.currentView === 'timer') {
-      const displayEl = document.getElementById('timerDisplay');
-      if (displayEl) {
-        displayEl.textContent = formatClock(getTimerDisplaySeconds(t));
+      if (value > cents(available)) {
+        error.textContent = 'Valor maior que o disponível.';
+        return;
       }
-    }
-  }, 250);
-}
-
-function finishCurrentTimerSession() {
-  const t = sessionState.timer;
-  syncTimerElapsed();
-  const duration = t.elapsedSeconds;
-  stopTimerInterval();
-  t.running = false;
-  t.startedAtMs = null;
-
-  if (duration > 0) {
-    sessionState.data.sessions.push({
-      id: crypto.randomUUID(),
-      activity: t.activity || 'Sessão de foco',
-      category: t.category || 'Estudos',
-      durationSeconds: duration,
-      date: sessionState.selectedDate,
+      close(value / 100);
     });
-    t.elapsedSeconds = 0;
-    persistAndRender('Sessão salva!');
-  } else {
-    saveTimerSnapshot();
-    renderView();
-  }
+
+    document.body.append(backdrop);
+    amount.focus();
+  });
 }
 
-function handleTimerAction(action, value) {
-  const t = sessionState.timer;
-  if (action === 'mode') {
-    stopTimerInterval();
-    t.running = false;
-    t.startedAtMs = null;
-    t.elapsedSeconds = 0;
-    t.mode = value;
-    t.targetSeconds = getTimerSeconds(value);
-    saveTimerSnapshot();
-    renderView();
-    return;
-  }
-  if (action === 'activity') {
-    t.activity = value;
-    saveTimerSnapshot();
-    return;
-  }
-  if (action === 'category') {
-    t.category = value;
-    saveTimerSnapshot();
-    return;
-  }
-  if (action === 'minutes' && Number.isFinite(value) && value > 0) {
-    stopTimerInterval();
-    t.running = false;
-    t.startedAtMs = null;
-    t.targetSeconds = Math.round(value) * 60;
-    t.elapsedSeconds = 0;
-    saveTimerSnapshot();
-    renderView();
-    return;
-  }
-  if (action === 'start') {
-    if (t.running) return;
-    primeAudio();
-    t.running = true;
-    t.startedAtMs = Date.now();
-    saveTimerSnapshot();
-    startTimerInterval();
-    renderView();
-    return;
-  }
-  if (action === 'pause') {
-    syncTimerElapsed();
-    t.running = false;
-    t.startedAtMs = null;
-    stopTimerInterval();
-    saveTimerSnapshot();
-    renderView();
-    return;
-  }
-  if (action === 'reset') {
-    stopTimerInterval();
-    t.running = false;
-    t.startedAtMs = null;
-    t.elapsedSeconds = 0;
-    saveTimerSnapshot();
-    renderView();
-    return;
-  }
-  if (action === 'finish') {
-    finishCurrentTimerSession();
-  }
-}
+export function renderBoxesView(container, { data, onAdd, onEdit, onDelete, onMove }) {
+  const saved = data.savingsBoxes.reduce((acc, b) => acc + cents(b.currentAmount), 0) / 100;
+  container.innerHTML = `
+    <article class="card box-summary">
+      <div><span class="muted">Saldo livre</span><strong>${money(freeBalance(data))}</strong></div>
+      <div><span class="muted">Total guardado</span><strong>${money(saved)}</strong></div>
+      <button type="button" class="btn btn-primary" data-box-add>+ Nova caixinha</button>
+    </article>
+    <div class="box-grid">
+      ${data.savingsBoxes.map((b) => {
+        const percent = b.targetAmount ? Math.min(100, Math.floor((cents(b.currentAmount) / cents(b.targetAmount)) * 100)) : 0;
+        return `
+        <article class="card box-card" data-box="${esc(b.id)}" style="--box:${esc(b.color)}">
+          <div class="box-head"><span class="box-icon">${esc(b.icon)}</span><strong>${esc(b.name)}</strong></div>${b.description ? `<p class="muted">${esc(b.description)}</p>` : ''}
+          <strong class="box-value">${money(b.currentAmount)}</strong>${b.targetAmount ? `<div class="progress-track"><div class="progress-fill" style="width:${percent}%"></div></div><span class="muted">${percent}% de ${money(b.targetAmount)}</span>` : ''}
+          <div class="box-actions">
+            <button type="button" class="btn btn-primary" data-act="deposit">Guardar</button>
+            <button type="button" class="btn btn-secondary" data-act="withdraw">Resgatar</button>
+            <button type="button" class="btn btn-secondary" data-act="edit">Editar</button>
+            <button type="button" class="btn btn-secondary" data-act="delete">Excluir</button>
+          </div>
+        </article>`;
+      }).join('') || '<p class="muted">Nenhuma caixinha criada ainda.</p>'}
+    </div>`;
 
-async function handleAddEvent() {
-  const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
-  const result = await openModal({
-    title: 'Novo compromisso',
-    subtitle: `Data selecionada: ${selectedFormatted}`,
-    submitLabel: 'Adicionar',
-    fields: [
-      { name: 'title', label: 'Título', placeholder: 'Ex.: Revisar POO em Java', required: true },
-      { name: 'time', label: 'Horário', type: 'time', value: '09:00' },
-      {
-        name: 'category',
-        label: 'Categoria',
-        type: 'select',
-        value: 'Estudos',
-        options: getCategories('events', sessionState.data),
-      },
-    ],
-  });
-  if (!result) return;
-  sessionState.data.events.push({
-    id: crypto.randomUUID(),
-    title: result.title,
-    date: sessionState.selectedDate,
-    time: result.time || '',
-    category: result.category || 'Outros',
-  });
-  persistAndRender(`Compromisso adicionado em ${selectedFormatted}`);
-}
-
-async function handleAddManualSession() {
-  const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
-  const result = await openModal({
-    title: 'Registrar sessão',
-    subtitle: `Data: ${selectedFormatted}`,
-    submitLabel: 'Salvar sessão',
-    fields: [
-      { name: 'activity', label: 'Atividade', placeholder: 'Ex.: Treino de força', required: true },
-      {
-        name: 'category',
-        label: 'Categoria',
-        type: 'select',
-        value: 'Estudos',
-        options: getCategories('sessions', sessionState.data),
-      },
-      { name: 'minutes', label: 'Duração (minutos)', type: 'number', value: '30', required: true },
-    ],
-  });
-  if (!result) return;
-  const mins = Math.max(1, Number(result.minutes || 0));
-  sessionState.data.sessions.push({
-    id: crypto.randomUUID(),
-    activity: result.activity,
-    category: result.category || 'Estudos',
-    durationSeconds: Math.round(mins * 60),
-    date: sessionState.selectedDate,
-  });
-  persistAndRender('Sessão registrada');
-}
-
-async function handleAddTask() {
-  const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
-  const result = await openModal({
-    title: 'Nova tarefa',
-    subtitle: `Data: ${selectedFormatted}`,
-    submitLabel: 'Adicionar tarefa',
-    fields: [
-      { name: 'title', label: 'Título da tarefa', placeholder: 'Ex.: Resolver lista de arrays', required: true },
-      REPEAT_FIELD,
-    ],
-  });
-  if (!result) return;
-  const id = crypto.randomUUID();
-  sessionState.data.tasks.push({
-    id,
-    ...recurrenceProps(result.repeat, id, sessionState.selectedDate),
-    title: result.title,
-    date: sessionState.selectedDate,
-    done: false,
-    completedAt: null,
-  });
-  persistAndRender('Tarefa adicionada');
-}
-
-async function handleAddHabit() {
-  const result = await openModal({
-    title: 'Novo hábito',
-    submitLabel: 'Adicionar hábito',
-    fields: [
-      { name: 'title', label: 'Nome do hábito', placeholder: 'Ex.: Beber 2L de água', required: true },
-    ],
-  });
-  if (!result) return;
-  sessionState.data.habits.push({
-    id: crypto.randomUUID(),
-    title: result.title,
-    completions: {},
-  });
-  persistAndRender('Hábito criado');
-}
-
-async function handleAddGoal() {
-  const result = await openModal({
-    title: 'Nova meta',
-    submitLabel: 'Criar meta',
-    fields: [
-      { name: 'title', label: 'Título da meta', placeholder: 'Ex.: Concluir módulo de POO', required: true },
-      { name: 'deadline', label: 'Prazo', type: 'date', value: sessionState.selectedDate },
-    ],
-  });
-  if (!result) return;
-  sessionState.data.goals.push({
-    id: crypto.randomUUID(),
-    title: result.title,
-    deadline: result.deadline || '',
-    progress: 0,
-  });
-  persistAndRender('Meta criada');
-}
-
-async function handleAddTransaction() {
-  const selectedFormatted = formatDisplayDate(sessionState.selectedDate);
-  const result = await openModal({
-    title: 'Novo lançamento financeiro',
-    subtitle: `Data: ${selectedFormatted}`,
-    submitLabel: 'Salvar lançamento',
-    fields: [
-      { name: 'title', label: 'Descrição', placeholder: 'Ex.: Freela site', required: true },
-      { name: 'amount', label: 'Valor (R$)', type: 'number', placeholder: '100.00', required: true },
-      {
-        name: 'type',
-        label: 'Tipo',
-        type: 'select',
-        value: 'income',
-        options: ['income', 'expense'],
-      },
-      { name: 'category', label: 'Categoria', type: 'select', value: 'Geral', options: getCategories('finance', sessionState.data) },
-      REPEAT_FIELD,
-    ],
-  });
-  if (!result) return;
-  const parsed = Number(String(result.amount).replace(',', '.'));
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    showToast('Informe um valor válido.');
-    return;
-  }
-  const id = crypto.randomUUID();
-  sessionState.data.transactions.push({
-    id,
-    ...recurrenceProps(result.repeat, id, sessionState.selectedDate),
-    title: result.title,
-    amountCents: Math.round(parsed * 100),
-    type: result.type === 'expense' ? 'expense' : 'income',
-    category: result.category || 'Geral',
-    date: sessionState.selectedDate,
-  });
-  generateTransactions(sessionState.data);
-  persistAndRender('Lançamento salvo');
-}
-
-async function handleSaveBox(id) {
-  const box = sessionState.data.savingsBoxes.find((b) => b.id === id);
-  const values = await openBoxEditor(box);
-  if (!values) return;
-  // busca de novo: os dados podem ter sido regravados enquanto o formulário estava aberto
-  const current = sessionState.data.savingsBoxes.find((b) => b.id === id);
-  if (current) Object.assign(current, values);
-  else sessionState.data.savingsBoxes.push({ id: crypto.randomUUID(), currentAmount: 0, history: [], ...values });
-  persistAndRender('Caixinha salva');
-}
-
-async function handleMoveBox(id, action) {
-  const box = sessionState.data.savingsBoxes.find((b) => b.id === id);
-  if (!box) return;
-  const deposit = action === 'deposit';
-  const limit = deposit ? Math.max(0, freeBalance(sessionState.data)) : box.currentAmount;
-  const result = await openModal({
-    title: `${deposit ? 'Guardar em' : 'Resgatar de'} ${box.name}`,
-    subtitle: `Disponível: ${money(limit)}`,
-    submitLabel: deposit ? 'Guardar' : 'Resgatar',
-    fields: [{ name: 'amount', label: 'Valor (R$)', type: 'number', required: true }],
-  });
-  if (!result) return;
-  const value = Math.round(Number(result.amount) * 100);
-  if (!(value > 0) || value > Math.round(limit * 100)) {
-    showToast(value > 0 ? 'Valor maior que o disponível.' : 'Informe um valor válido.');
-    return;
-  }
-  const target = sessionState.data.savingsBoxes.find((b) => b.id === id);
-  if (!target) return;
-  const before = Math.round(target.currentAmount * 100);
-  const after = before + (deposit ? value : -value);
-  target.currentAmount = after / 100;
-  target.history = [...(target.history || []), { date: toIsoDate(), amount: (deposit ? value : -value) / 100 }].slice(-100);
-  const goal = Math.round(target.targetAmount * 100);
-  if (goal && before < goal && after >= goal) {
-    playDoneSound();
-    tapFeedback();
-  }
-  persistAndRender(deposit ? 'Valor guardado' : 'Valor resgatado');
-}
-
-function handleDeleteBox(id) {
-  const box = sessionState.data.savingsBoxes.find((b) => b.id === id);
-  if (!box || !window.confirm(`Excluir "${box.name}"? ${money(box.currentAmount)} volta para o saldo livre.`)) return;
-  sessionState.data.savingsBoxes = sessionState.data.savingsBoxes.filter((b) => b.id !== id);
-  persistAndRender('Caixinha excluída');
-}
-
-function handleTopAction() {
-  const map = {
-    dashboard: handleAddEvent,
-    calendar: handleAddEvent,
-    timer: handleAddManualSession,
-    tasks: handleAddTask,
-    goals: handleAddGoal,
-    finances: handleAddTransaction,
-    boxes: () => handleSaveBox(),
-  };
-  (map[sessionState.currentView] || handleAddEvent)();
-}
-
-function renderView() {
-  const container = document.getElementById('viewContainer');
-  if (!container) return;
-
-  const { data, currentView, selectedDate, selectedMonth } = sessionState;
-  updateHeader();
-  syncNavButtons();
-  document.body.dataset.view = currentView;
-
-  if (currentView === 'settings') {
-    renderSettingsView(container, {
-      data,
-      onMessage: showToast,
-      onCategoryRename: (group, from, to) => {
-        if (group === 'sessions' && sessionState.timer.category === from) sessionState.timer.category = to;
-        persistAndRender('Categoria renomeada');
-      },
-      onTimerChange: () => {
-        const t = sessionState.timer;
-        // não altera uma sessão em andamento ou pausada
-        if (t.running || t.elapsedSeconds > 0) return;
-        t.targetSeconds = getTimerSeconds(t.mode);
-        saveTimerSnapshot();
-      },
-      onRename: (name) => {
-        sessionState.data.profile.name = name;
-        persistAndRender('Nome salvo');
-      },
-    });
-    return;
-  }
-
-  if (currentView === 'dashboard') {
-    renderDashboardView(container, { data, selectedDate });
-    return;
-  }
-
-  if (currentView === 'calendar') {
-    renderCalendarView(container, {
-      data,
-      selectedDate,
-      onSelectDate: (nextDate) => {
-        sessionState.selectedDate = nextDate;
-        renderView();
-      },
-      onAddEvent: handleAddEvent,
-    });
-    return;
-  }
-
-  if (currentView === 'timer') {
-    renderTimerView(container, {
-      data,
-      timerState: sessionState.timer,
-      onTimerAction: handleTimerAction,
-      onLogManualSession: handleAddManualSession,
-    });
-    return;
-  }
-
-  if (currentView === 'tasks') {
-    renderTasksView(container, {
-      data,
-      selectedDate,
-      onSelectDate: (nextDate) => {
-        sessionState.selectedDate = nextDate;
-        renderView();
-      },
-      onAddTask: handleAddTask,
-      onToggleTask: (id) => {
-        const task = sessionState.data.tasks.find((t) => t.id === id);
-        if (!task) return;
-        task.done = !task.done;
-        if (task.done) {
-          tapFeedback();
-          scheduleNextTask(sessionState.data, task);
-        }
-        task.completedAt = task.done ? selectedDate : null;
-        persistAndRender();
-      },
-      onDeleteTask: (id) => {
-        sessionState.data.tasks = sessionState.data.tasks.filter((t) => t.id !== id);
-        persistAndRender('Tarefa removida');
-      },
-      onAddHabit: handleAddHabit,
-      onToggleHabit: (id) => {
-        const habit = sessionState.data.habits.find((h) => h.id === id);
-        if (!habit) return;
-        if (!habit.completions) habit.completions = {};
-        habit.completions[selectedDate] = !habit.completions[selectedDate];
-        if (habit.completions[selectedDate]) {
-          playDoneSound();
-          tapFeedback();
-        }
-        persistAndRender();
-      },
-      onDeleteHabit: (id) => {
-        sessionState.data.habits = sessionState.data.habits.filter((h) => h.id !== id);
-        persistAndRender('Hábito removido');
-      },
-    });
-    return;
-  }
-
-  if (currentView === 'goals') {
-    renderGoalsView(container, {
-      data,
-      onAddGoal: handleAddGoal,
-      onUpdateGoalProgress: (id, progress) => {
-        const goal = sessionState.data.goals.find((g) => g.id === id);
-        if (!goal) return;
-        const wasDone = Number(goal.progress) >= 100;
-        goal.progress = Math.min(100, Math.max(0, progress));
-        if (!wasDone && goal.progress === 100) {
-          playDoneSound();
-          tapFeedback();
-        }
-        persistAndRender();
-      },
-      onDeleteGoal: (id) => {
-        sessionState.data.goals = sessionState.data.goals.filter((g) => g.id !== id);
-        persistAndRender('Meta removida');
-      },
-    });
-    return;
-  }
-
-  if (currentView === 'boxes') {
-    renderBoxesView(container, {
-      data,
-      onAdd: () => handleSaveBox(),
-      onEdit: handleSaveBox,
-      onMove: handleMoveBox,
-      onDelete: handleDeleteBox,
-    });
-    return;
-  }
-
-  if (currentView === 'finances') {
-    renderFinancesView(container, {
-      data,
-      selectedMonth,
-      onChangeMonth: (month) => {
-        sessionState.selectedMonth = month;
-        renderView();
-      },
-      onAddTransaction: handleAddTransaction,
-      onDeleteTransaction: (id) => {
-        const item = sessionState.data.transactions.find((t) => t.id === id);
-        const others = item && repeats(item)
-          ? sessionState.data.transactions.filter((t) => t.seriesId === item.seriesId && t.id !== id)
-          : [];
-        if (others.length && window.confirm('Lançamento recorrente. OK: excluir este e parar a repetição. Cancelar: excluir só este.')) {
-          others.forEach((t) => { t.recurrence = 'none'; });
-        }
-        sessionState.data.transactions = sessionState.data.transactions.filter((t) => t.id !== id);
-        persistAndRender('Lançamento removido');
-      },
-    });
-  }
-}
-
-function bindEvents() {
-  document.querySelectorAll('[data-view]').forEach((btn) => {
+  container.querySelector('[data-box-add]').addEventListener('click', onAdd);
+  container.querySelectorAll('[data-box] [data-act]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      sessionState.currentView = btn.dataset.view;
-      renderView();
+      const id = btn.closest('[data-box]').dataset.box;
+      const { act } = btn.dataset;
+      if (act === 'edit') onEdit(id);
+      else if (act === 'delete') onDelete(id);
+      else onMove(id, act);
     });
   });
-
-  document.getElementById('addOnSelectedDateBtn')?.addEventListener('click', handleTopAction);
-  document.getElementById('fabAdd')?.addEventListener('click', handleTopAction);
 }
-
-// Atalhos do ícone do app (/?action=...): só agem depois do login e da sincronização
-function runLaunchAction() {
-  const action = new URLSearchParams(window.location.search).get('action');
-  const targets = {
-    timer: { view: 'timer' },
-    task: { view: 'tasks', open: handleAddTask },
-    finance: { view: 'finances', open: handleAddTransaction },
-  };
-  if (!Object.hasOwn(targets, action)) return;
-
-  const root = document.documentElement;
-  const observer = new MutationObserver(run);
-  function run() {
-    if (root.classList.contains('locked')) return;
-    observer.disconnect();
-    window.history.replaceState(null, '', window.location.pathname);
-    const { view, open } = targets[action];
-    sessionState.currentView = view;
-    renderView();
-    open?.();
-  }
-  observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-  run();
-}
-
-window.addEventListener('aprimora:freecolor', ({ detail }) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(detail.slice(i, i + 2), 16));
-  if (0.2126 * r + 0.7152 * g + 0.0722 * b < 60) {
-    showToast('Essa cor é escura demais. Escolha outra.');
-    renderView();
-    return;
-  }
-  sessionState.data.profile.freeColor = detail;
-  persistAndRender('Cor salva');
-});
-
-// pedido de navegação vindo da busca
-window.addEventListener('aprimora:goto', ({ detail }) => {
-  sessionState.currentView = detail.view;
-  if (detail.date) sessionState.selectedDate = detail.date;
-  if (detail.month) sessionState.selectedMonth = detail.month;
-  renderView();
-});
-
-// gera os recorrentes só depois do login e da sincronização, e com internet,
-// para um aparelho desatualizado não sobrescrever a nuvem
-function runRecurrence() {
-  const root = document.documentElement;
-  const observer = new MutationObserver(run);
-  function run() {
-    if (root.classList.contains('locked')) return;
-    observer.disconnect();
-    if (navigator.onLine && generateTransactions(sessionState.data)) {
-      persistAndRender('Lançamentos recorrentes adicionados');
-    }
-  }
-  observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-  run();
-}
-
-bindEvents();
-runRecurrence();
-runLaunchAction();
-if (sessionState.timer.running) {
-  startTimerInterval();
-}
-renderView();
