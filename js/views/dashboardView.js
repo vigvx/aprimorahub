@@ -117,6 +117,8 @@ export function renderDashboardView(container, { data, selectedDate }) {
     { label: 'Tarefas', color: '#a3e635', r: 52, value: doneTasks, total: todayTasks.length },
     { label: 'Hábitos', color: '#22d3ee', r: 40, value: doneHabits, total: data.habits.length },
   ];
+  const totalItems = todayTasks.length + data.habits.length;
+  const dayPercent = totalItems ? Math.round(((doneTasks + doneHabits) / totalItems) * 100) : 0;
   const ringSvg = rings
     .map((g) => {
       const pct = g.total ? (g.value / g.total) * 100 : 0;
@@ -144,16 +146,16 @@ export function renderDashboardView(container, { data, selectedDate }) {
       </article>
 
       <article class="card bento-wide bento-rings bento-tap" data-go="tasks" role="button" tabindex="0">
-        <svg class="rings-svg" viewBox="0 0 120 120" aria-hidden="true">${ringSvg}</svg>
+        <svg class="rings-svg" viewBox="0 0 120 120" aria-hidden="true">${ringSvg}<text class="rings-percent" x="60" y="60" text-anchor="middle" dominant-baseline="central">${dayPercent}%</text></svg>
         <div class="rings-right">
           <h3>Meu dia</h3>
           <div class="rings-legend">
             ${rings.map((g) => `<div><span class="ring-dot" style="background:${g.color}"></span>${g.label} <strong>${g.value}/${g.total}</strong></div>`).join('')}
           </div>
-          <div class="quick-pills">
-            <button type="button" class="quick-pill-btn" data-add="tasks">+ Tarefa</button>
-            <button type="button" class="quick-pill-btn" data-add="habit">+ Hábito</button>
-          </div>
+        </div>
+        <div class="quick-pills">
+          <button type="button" class="quick-pill-btn" data-add="tasks">+ Tarefa</button>
+          <button type="button" class="quick-pill-btn" data-add="habit">+ Hábito</button>
         </div>
       </article>
 
