@@ -2,7 +2,7 @@ export const STORAGE_KEY = 'aprimora_data_v2';
 
 export function createEmptyData() {
   return {
-    profile: { name: 'Pedro' },
+    profile: { name: '' },
     events: [],
     tasks: [],
     habits: [],
@@ -61,7 +61,7 @@ export function migrateData(raw) {
 
   return {
     profile: {
-      name: String(raw.profile?.name ?? base.profile.name).trim() || 'Pedro',
+      name: String(raw.profile?.name ?? base.profile.name).trim(),
     },
     events: Array.isArray(raw.events) ? raw.events : [],
     tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
