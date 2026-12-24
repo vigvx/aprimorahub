@@ -74,7 +74,8 @@ function exportFinanceCsv(data) {
 
 async function importBackup(file) {
   const backup = JSON.parse(await file.text());
-  if (backup?.app !== 'aprimora' || !LISTS.every((k) => Array.isArray(backup.data?.[k]))) {
+  if (backup?.app !== 'aprimora' || !LISTS.every((k) => Array.isArray(backup.data?.[k]))
+    || (backup.data.savingsBoxes !== undefined && !Array.isArray(backup.data.savingsBoxes))) {
     throw new Error('formato inválido');
   }
   if (!window.confirm('Isso substitui seus dados neste aparelho e na nuvem. Continuar?')) return;
