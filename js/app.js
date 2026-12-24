@@ -1,5 +1,5 @@
 import { getCategories, getTimerSeconds, renderSettingsView } from './views/settingsView.js';
-import { playTimerDone, primeAudio, tapFeedback } from './domain/feedback.js';
+import { playDoneSound, primeAudio, tapFeedback, timerVibration } from './domain/feedback.js';
 import './components/search.js';
 import { notifyTimerDone } from './domain/notifications.js';
 import { generateTransactions, recurrenceProps, REPEAT_FIELD, repeats, scheduleNextTask } from './domain/recurrence.js';
@@ -126,7 +126,8 @@ function startTimerInterval() {
       const displaySec = getTimerDisplaySeconds(t);
       if (displaySec <= 0) {
         t.elapsedSeconds = t.targetSeconds;
-        playTimerDone();
+        playDoneSound();
+        timerVibration();
         notifyTimerDone(t.activity);
         finishCurrentTimerSession();
         return;
@@ -493,7 +494,10 @@ function renderView() {
         if (!habit) return;
         if (!habit.completions) habit.completions = {};
         habit.completions[selectedDate] = !habit.completions[selectedDate];
-        if (habit.completions[selectedDate]) tapFeedback();
+        if (habit.completions[selectedDate]) {
+          playDoneSound();
+          tapFeedback();
+        }
         persistAndRender();
       },
       onDeleteHabit: (id) => {
@@ -511,7 +515,12 @@ function renderView() {
       onUpdateGoalProgress: (id, progress) => {
         const goal = sessionState.data.goals.find((g) => g.id === id);
         if (!goal) return;
+        const wasDone = Number(goal.progress) >= 100;
         goal.progress = Math.min(100, Math.max(0, progress));
+        if (!wasDone && goal.progress === 100) {
+          playDoneSound();
+          tapFeedback();
+        }
         persistAndRender();
       },
       onDeleteGoal: (id) => {
