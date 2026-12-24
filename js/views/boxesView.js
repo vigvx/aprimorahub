@@ -156,4 +156,77 @@ export function openMoveModal(box, type = 'deposit', available = 0) {
   });
 }
 
-export function renderBoxesView(container, {
+export function openDeleteBoxModal(box) {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop is-open';
+    backdrop.innerHTML = `
+      <div class="modal-card box-form" role="dialog" aria-modal="true" aria-label="Excluir caixinha">
+        <h2>Excluir caixinha</h2>
+        <p class="muted">Excluir <strong>${esc(box.name)}</strong>? ${money(box.currentAmount)} volta para o saldo livre.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
+          <button type="button" class="btn btn-primary" data-confirm>Excluir</button>
+        </div>
+      </div>`;
+
+    const close = (result) => {
+      backdrop.remove();
+      resolve(result);
+    };
+
+    backdrop.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close]')) close(false);
+      else if (e.target.closest('[data-confirm]')) close(true);
+    });
+    backdrop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') close(false);
+    });
+
+    document.body.append(backdrop);
+    backdrop.querySelector('[data-confirm]')?.focus();
+  });
+}
+
+export function renderBoxesView(container, { data, onAdd, onEdit, onDelete, onMove }) {
+  const saved = data.savingsBoxes.reduce((acc, b) => acc + cents(b.currentAmount), 0) / 100;
+  container.innerHTML = `
+    <article class="card box-summary">
+      <div><span class="muted">Saldo livre</span><strong>${money(freeBalance(data))}</strong></div>
+      <div><span class="muted">Total guardado</span><strong>${money(saved)}</strong></div>
+      <button type="button" class="btn btn-primary" data-box-add>+ Nova caixinha</button>
+    </article>
+    <div class="box-grid">
+      ${data.savingsBoxes.map((b) => {
+        const percent = b.targetAmount ? Math.min(100, Math.floor((cents(b.currentAmount) / cents(b.targetAmount)) * 100)) : 0;
+        return `
+        <article class="card box-card" data-box="${esc(b.id)}" style="--box:${esc(b.color)}">
+          <div class="box-head"><span class="box-icon">${esc(b.icon)}</span><strong>${esc(b.name)}</strong></div>${b.description ? `<p class="muted">${esc(b.description)}</p>` : ''}
+          <strong class="box-value">${money(b.currentAmount)}</strong>${b.targetAmount ? `<div class="progress-track"><div class="progress-fill" style="width:${percent}%"></div></div><span class="muted">${percent}% de ${money(b.targetAmount)}</span>` : ''}
+          <div class="box-actions">
+            <button type="button" class="btn btn-primary" data-act="deposit">Guardar</button>
+            <button type="button" class="btn btn-secondary" data-act="withdraw">Resgatar</button>
+            <button type="button" class="btn btn-secondary" data-act="edit">Editar</button>
+            <button type="button" class="btn btn-secondary" data-act="delete">Excluir</button>
+          </div>
+        </article>`;
+      }).join('') || '<p class="muted">Nenhuma caixinha criada ainda.</p>'}
+    </div>`;
+
+  container.onclick = (e) => {
+    if (e.target.closest('[data-box-add]')) {
+      onAdd?.();
+      return;
+    }
+    const btn = e.target.closest('[data-box] [data-act]');
+    if (!btn) return;
+    const card = btn.closest('[data-box]');
+    const id = card?.dataset.box;
+    const act = btn.dataset.act;
+    if (!id) return;
+
+    if (act === 'edit') onEdit?.(id);
+    else if (act === 'delete') onDelete?.(id);
+    else if (act === 'deposit' || act === 'withdraw') onMove?.(id, act);
+  };
+}
