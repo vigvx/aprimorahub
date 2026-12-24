@@ -48,7 +48,7 @@ function compact() {
   if (next) fold('next', 'Próximos dias', [next, next.nextElementSibling]);
 
   // Finanças
-  fold('charts', 'Gráficos e categorias', all('.fin-chart-card'));
+  fold('charts', 'Gráficos e categorias', all('.fin-chart-card'), one('.finance-hero')); // logo abaixo do topo
   if (one('[data-fin-filter]')) {
     fold('filters', 'Filtrar lançamentos', [one('[data-fin-filter]').closest('.calendar-agenda-head')]);
   }
