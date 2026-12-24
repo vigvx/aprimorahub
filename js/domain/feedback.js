@@ -14,7 +14,7 @@ export function primeAudio() {
   if (context.state !== 'running') context.resume().catch(() => {});
 }
 
-export function playTimerDone() {
+export function playDoneSound() {
   if (!soundEnabled()) return;
   primeAudio();
   if (!context) return;
@@ -32,7 +32,8 @@ export function playTimerDone() {
   });
 }
 
-export const tapFeedback = () => navigator.vibrate?.(15);
+export const tapFeedback = () => navigator.vibrate?.(40);
+export const timerVibration = () => navigator.vibrate?.([120, 60, 120]);
 
 // cobre o caso de um timer que já estava rodando quando o app abriu
 document.addEventListener('pointerdown', primeAudio, { once: true });
