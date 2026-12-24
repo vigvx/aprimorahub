@@ -6,3 +6,96 @@
 .gate-link{background:none;border:0;text-decoration:underline;color:var(--text-muted);min-height:44px}
 .logout-mobile{display:none}
 @media(max-width:860px){.logout-mobile{display:inline-block}}
+
+/* Apresentação da tela de entrada */
+.locked #gate {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 18% 24%, #343438 0%, transparent 48%),
+    radial-gradient(ellipse at 84% 76%, #29292c 0%, transparent 43%),
+    linear-gradient(145deg, #111113, #171719 58%, #101011);
+}
+.locked #gate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(#ffffff0a 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff0a 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at center, transparent 18%, #000 75%);
+}
+.login-card {
+  position: relative;
+  width: min(100%, 420px);
+  padding: clamp(24px, 4vw, 36px);
+  gap: 14px;
+  background: #101012;
+  border: 1px solid #ffffff20;
+  border-radius: 24px;
+  box-shadow: 0 24px 80px #0006, 0 0 48px #ffffff0a;
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.login-brand img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  mask-image: radial-gradient(ellipse, #000 58%, transparent 76%);
+}
+.login-brand h2 { font-size: 1.8rem; letter-spacing: -.04em; }
+.login-intro { color: var(--text-muted); font-size: .94rem; }
+.login-card .input {
+  background: #ffffff0a;
+  border: 1px solid #ffffff20;
+  border-radius: 12px;
+  text-align: left;
+  padding-inline: 14px;
+}
+.login-card .btn { min-height: 46px; }
+.login-card .btn-secondary {
+  background: #ffffff0a;
+  border: 1px solid #ffffff18;
+}
+.login-card .gate-link { min-height: 32px; }
+.login-card [role="alert"]:empty { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .login-brand img { animation: koda-hello 3s ease-in-out infinite; }
+  @keyframes koda-hello {
+    0%, 100% { transform: rotate(0); }
+    50% { transform: rotate(-5deg); }
+  }
+}
+
+.login-card { color: #f5f5f7; }
+.login-intro { color: #b3b3b8; }
+.login-koda {
+  position: relative;
+  display: block;
+  width: 56px;
+  height: 56px;
+  mask-image: radial-gradient(ellipse, #000 58%, transparent 76%);
+}
+.login-koda img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mask-image: none;
+  animation: none;
+}
+.login-koda .koda-open { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .login-koda .koda-open { animation: koda-blink 4s steps(1, end) infinite; }
+  @keyframes koda-blink {
+    0%, 94% { opacity: 1; }
+    95%, 99% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+}
