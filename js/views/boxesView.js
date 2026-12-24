@@ -134,7 +134,7 @@ export function renderBoxesView(container, { data, onAdd, onEdit, onDelete, onMo
   container.querySelector('[data-box-add]').addEventListener('click', onAdd);
   container.querySelectorAll('[data-box] [data-act]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const { id } = btn.closest('[data-box]').dataset;
+      const id = btn.closest('[data-box]').dataset.box;
       const { act } = btn.dataset;
       if (act === 'edit') onEdit(id);
       else if (act === 'delete') onDelete(id);
