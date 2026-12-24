@@ -1,0 +1,144 @@
+// Caixinhas: reservas separadas do saldo livre, sem criar lançamentos
+import { toIsoDate } from '../domain/dateFormat.js';
+
+const HUES = [['Azul', 217], ['Verde', 142], ['Vermelho', 0], ['Laranja', 25], ['Roxo', 270], ['Rosa', 330], ['Ciano', 188], ['Âmbar', 43]];
+const SHADES = [46, 51, 56, 61, 66, 71, 76, 81]; // luminosidade: nenhum tom perto do preto
+const ICONS = ['💰', '🛟', '✈️', '🏠', '🚗', '🎓', '💻', '🎁'];
+
+function hex(hue, light) {
+  const l = light / 100;
+  const f = (n) => {
+    const k = (n + hue / 30) % 12;
+    const c = l - 0.75 * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255).toString(16).padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+const tooDark = (color) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
+};
+const cents = (value) => Math.round(Number(value || 0) * 100);
+export const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+const esc = (v) => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+// Lançamentos até hoje menos o que está guardado
+export function freeBalance(data) {
+  const today = toIsoDate();
+  const total = data.transactions
+    .filter((t) => String(t.date) <= today)
+    .reduce((acc, t) => {
+      const value = typeof t.amountCents === 'number' ? t.amountCents : cents(t.amount);
+      return acc + (t.type === 'expense' ? -value : value);
+    }, 0);
+  return (total - data.savingsBoxes.reduce((acc, b) => acc + cents(b.currentAmount), 0)) / 100;
+}
+
+export function openBoxEditor(box = {}) {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop is-open';
+    backdrop.innerHTML = `
+      <form class="modal-card box-form" role="dialog" aria-modal="true" aria-label="Caixinha" novalidate>
+        <h2>${box.id ? 'Editar' : 'Nova'} caixinha</h2>
+        <label class="field-group">Nome<input class="input" name="name" maxlength="40" placeholder="Ex.: Viagem" /></label>
+        <label class="field-group">Descrição (opcional)<input class="input" name="description" maxlength="120" /></label>
+        <label class="field-group">Meta em R$ (opcional)<input class="input" name="target" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        <div class="box-options" data-icons>${ICONS.map((i) => `<button type="button" class="box-option" data-icon="${i}">${i}</button>`).join('')}</div>
+        <div class="box-options">${HUES.map(([name, hue]) => `<button type="button" class="box-swatch" data-hue="${hue}" style="background:${hex(hue, 61)}" aria-label="${name}"></button>`).join('')}</div>
+        <div class="box-options" data-shades></div>
+        <label class="box-custom">Cor personalizada <input type="color" /></label>
+        <p class="modal-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
+          <button class="btn btn-primary">Salvar</button>
+        </div>
+      </form>`;
+    const form = backdrop.querySelector('form');
+    const { name, description, target } = form.elements;
+    const custom = form.querySelector('[type="color"]');
+    let color = box.color || hex(217, 61);
+    let icon = box.icon || ICONS[0];
+    name.value = box.name || '';
+    description.value = box.description || '';
+    target.value = box.targetAmount || '';
+
+    const mark = () => {
+      custom.value = color;
+      form.querySelectorAll('[data-icon]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.icon === icon));
+      form.querySelectorAll('[data-color]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.color === color));
+    };
+    const shades = (hue) => {
+      form.querySelector('[data-shades]').innerHTML = SHADES.map((light, i) =>
+        `<button type="button" class="box-swatch" data-color="${hex(hue, light)}" style="background:${hex(hue, light)}" aria-label="Tom ${i + 1}"></button>`).join('');
+    };
+    const close = (result) => {
+      backdrop.remove();
+      resolve(result);
+    };
+
+    form.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.hue) { shades(Number(btn.dataset.hue)); color = hex(Number(btn.dataset.hue), 61); }
+      if (btn.dataset.color) color = btn.dataset.color;
+      if (btn.dataset.icon) icon = btn.dataset.icon;
+      if ('close' in btn.dataset) return close(null);
+      mark();
+    });
+    custom.addEventListener('input', () => { color = custom.value; mark(); });
+    backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const error = form.querySelector('.modal-error');
+      if (!name.value.trim()) error.textContent = 'Informe um nome.';
+      else if (tooDark(color)) error.textContent = 'Essa cor é escura demais para o fundo. Escolha outra.';
+      else close({ name: name.value.trim(), description: description.value.trim(), icon, color, targetAmount: Math.max(0, cents(target.value) / 100) });
+    });
+
+    document.body.append(backdrop);
+    shades(217);
+    mark();
+    name.focus();
+  });
+}
+
+export function renderBoxesView(container, { data, onAdd, onEdit, onDelete, onMove }) {
+  const saved = data.savingsBoxes.reduce((acc, b) => acc + cents(b.currentAmount), 0) / 100;
+  container.innerHTML = `
+    <article class="card box-summary">
+      <div><span class="muted">Saldo livre</span><strong>${money(freeBalance(data))}</strong></div>
+      <div><span class="muted">Total guardado</span><strong>${money(saved)}</strong></div>
+      <button type="button" class="btn btn-primary" data-box-add>+ Nova caixinha</button>
+    </article>
+    <div class="box-grid">
+      ${data.savingsBoxes.map((b) => {
+        const percent = b.targetAmount ? Math.min(100, Math.floor((cents(b.currentAmount) / cents(b.targetAmount)) * 100)) : 0;
+        return `
+        <article class="card box-card" data-box="${esc(b.id)}" style="--box:${esc(b.color)}">
+          <div class="box-head"><span class="box-icon">${esc(b.icon)}</span><strong>${esc(b.name)}</strong></div>
+          ${b.description ? `<p class="muted">${esc(b.description)}</p>` : ''}
+          <strong class="box-value">${money(b.currentAmount)}</strong>
+          ${b.targetAmount ? `<div class="progress-track"><div class="progress-fill" style="width:${percent}%"></div></div><span class="muted">${percent}% de ${money(b.targetAmount)}</span>` : ''}
+          <div class="box-actions">
+            <button type="button" class="btn btn-primary" data-act="deposit">Guardar</button>
+            <button type="button" class="btn btn-secondary" data-act="withdraw">Resgatar</button>
+            <button type="button" class="btn btn-secondary" data-act="edit">Editar</button>
+            <button type="button" class="btn btn-secondary" data-act="delete">Excluir</button>
+          </div>
+        </article>`;
+      }).join('') || '<p class="muted">Nenhuma caixinha criada ainda.</p>'}
+    </div>`;
+
+  container.querySelector('[data-box-add]').addEventListener('click', onAdd);
+  container.querySelectorAll('[data-box] [data-act]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const { id } = btn.closest('[data-box]').dataset;
+      const { act } = btn.dataset;
+      if (act === 'edit') onEdit(id);
+      else if (act === 'delete') onDelete(id);
+      else onMove(id, act);
+    });
+  });
+}
