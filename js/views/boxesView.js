@@ -20,6 +20,13 @@ const tooDark = (color) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
 };
+function isNeutralBox(color) {
+  const match = /^#([0-9a-f]{6})$/i.exec(String(color));
+  if (!match) return false;
+  const rgb = [0, 2, 4].map((i) => parseInt(match[1].slice(i, i + 2), 16));
+  return Math.max(...rgb) - Math.min(...rgb) <= 12;
+}
+
 function boxInk(color) {
   const hexColor = /^#([0-9a-f]{6})$/i.exec(String(color));
   if (!hexColor) return '#ffffff';
@@ -250,8 +257,8 @@ export function renderBoxesView(container, { data, onAdd, onEdit, onDelete, onMo
       ${data.savingsBoxes.map((b) => {
         const percent = b.targetAmount ? Math.min(100, Math.floor((cents(b.currentAmount) / cents(b.targetAmount)) * 100)) : 0;
         return `
-        <article class="card box-card" data-box="${esc(b.id)}" style="--box:${esc(b.color)};--box-ink:${boxInk(b.color)}">
-          <div class="box-head"><strong class="box-name-pill"><span class="box-icon">${esc(b.icon)}</span>${esc(b.name)}</strong></div>${b.description ? `<p class="muted">${esc(b.description)}</p>` : ''}
+        <article class="card box-card ${isNeutralBox(b.color) ? 'is-neutral' : ''}" data-box="${esc(b.id)}" style="--box:${esc(b.color)};--box-ink:${boxInk(b.color)}">
+          <div class="box-head"><span class="box-icon">${esc(b.icon)}</span><strong>${esc(b.name)}</strong></div>${b.description ? `<p class="muted">${esc(b.description)}</p>` : ''}
           <strong class="box-value">${money(b.currentAmount)}</strong>${b.targetAmount ? `<div class="progress-track"><div class="progress-fill" style="width:${percent}%"></div></div><span class="muted">${percent}% de ${money(b.targetAmount)}</span>` : ''}
           <div class="box-actions">
             <button type="button" class="btn btn-primary" data-act="deposit">Guardar</button>
