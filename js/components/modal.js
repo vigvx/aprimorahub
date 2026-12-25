@@ -25,8 +25,10 @@ export function openModal({
         if (field.type === 'select') {
           const optionsHtml = (field.options || [])
             .map((opt) => {
-              const selected = opt === field.value ? 'selected' : '';
-              return `<option value="${escapeAttr(opt)}" ${selected}>${escapeHtml(opt)}</option>`;
+              // aceita texto simples ou { value, label }
+              const { value, label } = typeof opt === 'object' ? opt : { value: opt, label: opt };
+              const selected = value === field.value ? 'selected' : '';
+              return `<option value="${escapeAttr(value)}" ${selected}>${escapeHtml(label)}</option>`;
             })
             .join('');
           return `
@@ -49,6 +51,7 @@ export function openModal({
               ${placeholderAttr}
               ${requiredAttr}
             />
+            ${field.clearable ? `<button type="button" class="btn btn-secondary" data-clear="${inputId}">Sem data</button>` : ''}
           </div>
         `;
       })
@@ -90,6 +93,8 @@ export function openModal({
 
     backdrop.addEventListener('click', (event) => {
       if (event.target === backdrop) cleanup(null);
+      const clear = event.target.closest('[data-clear]')?.dataset.clear;
+      if (clear) backdrop.querySelector(`#${clear}`).value = '';
       const action = event.target.closest('[data-action]')?.dataset.action;
       if (action === 'close' || action === 'cancel') cleanup(null);
     });
