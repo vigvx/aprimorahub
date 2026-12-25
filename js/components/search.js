@@ -7,6 +7,7 @@ const SOURCES = [
   { key: 'tasks', label: 'Tarefa', view: 'tasks', attr: 'data-delete-task' },
   { key: 'habits', label: 'Hábito', view: 'tasks', attr: 'data-delete-habit' },
   { key: 'goals', label: 'Meta', view: 'goals', attr: 'data-delete-goal' },
+  { key: 'goalFolders', label: 'Caminho', view: 'goals', attr: 'data-delete-folder' },
   { key: 'transactions', label: 'Lançamento', view: 'finances', attr: 'data-delete-tx' },
   { key: 'savingsBoxes', label: 'Caixinha', view: 'boxes', attr: 'data-box' },
 ];
@@ -26,7 +27,7 @@ function goTo(source, item) {
   setTimeout(() => {
     if (source.key === 'transactions') document.querySelector('[data-fin-filter="all"]')?.click();
     const mark = document.querySelector(`#viewContainer [${source.attr}="${CSS.escape(String(item.id))}"]`);
-    const row = mark?.closest('li, .habit-pill-card, .goal-card, .box-card');
+    const row = mark?.closest('li, .habit-pill-card, .goal-card, .goal-folder, .box-card');
     if (!row) return;
     for (let el = row.parentElement; el; el = el.parentElement) {
       if (el.tagName === 'DETAILS') el.open = true;
