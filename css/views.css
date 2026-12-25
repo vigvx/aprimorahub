@@ -556,3 +556,15 @@
     font-weight: 600;
   }
 }
+
+/* Caminhos (pastas de metas) */
+.goals-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.goal-folder { margin-top: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 0 10px; }
+.goal-folder[open] { padding-bottom: 10px; }
+.goal-folder summary { display: flex; flex-direction: column; gap: 6px; padding: 12px 2px; cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+.goal-folder summary::-webkit-details-marker { display: none; }
+.goal-folder summary .progress-track, .goal-folder summary .progress-fill { display: block; }
+.goal-folder-head, .goal-actions, .goal-folder-actions { display: flex; gap: 8px; }
+.goal-folder-head { justify-content: space-between; }
+.goal-folder-actions .btn { flex: 1; min-height: 44px; padding-inline: 8px; }
+.goal-actions { flex-shrink: 0; }
