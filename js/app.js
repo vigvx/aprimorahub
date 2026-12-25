@@ -336,23 +336,58 @@ async function handleAddHabit() {
   persistAndRender('Hábito criado');
 }
 
-async function handleAddGoal() {
+// Sem id cria; com id edita. O prazo começa vazio: meta sem data é o padrão
+async function handleSaveGoal({ id, folderId = '' } = {}) {
+  const goal = sessionState.data.goals.find((g) => g.id === id);
+  const folders = sessionState.data.goalFolders;
   const result = await openModal({
-    title: 'Nova meta',
-    submitLabel: 'Criar meta',
+    title: goal ? 'Editar meta' : 'Nova meta',
+    submitLabel: goal ? 'Salvar' : 'Criar meta',
     fields: [
-      { name: 'title', label: 'Título da meta', placeholder: 'Ex.: Concluir módulo de POO', required: true },
-      { name: 'deadline', label: 'Prazo', type: 'date', value: sessionState.selectedDate },
+      { name: 'title', label: 'Título da meta', placeholder: 'Ex.: Concluir módulo de POO', value: goal?.title, required: true },
+      { name: 'deadline', label: 'Prazo (opcional)', type: 'date', value: goal?.deadline, clearable: true },
+      {
+        name: 'folderId',
+        label: 'Caminho',
+        type: 'select',
+        value: goal ? goal.folderId || '' : folderId,
+        options: [{ value: '', label: 'Nenhum' }, ...folders.map((f) => ({ value: f.id, label: f.name }))],
+      },
     ],
   });
   if (!result) return;
-  sessionState.data.goals.push({
-    id: crypto.randomUUID(),
-    title: result.title,
-    deadline: result.deadline || '',
-    progress: 0,
+  // busca de novo: a sincronização pode ter regravado os dados com o formulário aberto
+  const current = sessionState.data.goals.find((g) => g.id === id);
+  if (current) Object.assign(current, result);
+  else sessionState.data.goals.push({ id: crypto.randomUUID(), ...result, progress: 0 });
+  persistAndRender(current ? 'Meta salva' : 'Meta criada');
+}
+
+const handleAddGoal = () => handleSaveGoal();
+
+async function handleSaveFolder(id) {
+  const folder = sessionState.data.goalFolders.find((f) => f.id === id);
+  const result = await openModal({
+    title: folder ? 'Editar caminho' : 'Novo caminho',
+    submitLabel: folder ? 'Salvar' : 'Criar caminho',
+    fields: [
+      { name: 'name', label: 'Nome do caminho', placeholder: 'Ex.: Virar dev back-end', value: folder?.name, required: true },
+      { name: 'deadline', label: 'Prazo (opcional)', type: 'date', value: folder?.deadline, clearable: true },
+    ],
   });
-  persistAndRender('Meta criada');
+  if (!result) return;
+  const current = sessionState.data.goalFolders.find((f) => f.id === id);
+  if (current) Object.assign(current, result);
+  else sessionState.data.goalFolders.push({ id: crypto.randomUUID(), ...result });
+  persistAndRender(current ? 'Caminho salvo' : 'Caminho criado');
+}
+
+// Excluir o caminho não apaga as metas: elas ficam soltas
+function handleDeleteFolder(id) {
+  if (!window.confirm('Excluir este caminho? As metas dele continuam, fora de qualquer caminho.')) return;
+  sessionState.data.goals.forEach((g) => { if (g.folderId === id) g.folderId = ''; });
+  sessionState.data.goalFolders = sessionState.data.goalFolders.filter((f) => f.id !== id);
+  persistAndRender('Caminho removido');
 }
 
 async function handleAddTransaction() {
@@ -569,7 +604,10 @@ function renderView() {
   if (currentView === 'goals') {
     renderGoalsView(container, {
       data,
-      onAddGoal: handleAddGoal,
+      onAddGoal: (folderId) => handleSaveGoal({ folderId }),
+      onEditGoal: (id) => handleSaveGoal({ id }),
+      onSaveFolder: handleSaveFolder,
+      onDeleteFolder: handleDeleteFolder,
       onUpdateGoalProgress: (id, progress) => {
         const goal = sessionState.data.goals.find((g) => g.id === id);
         if (!goal) return;
