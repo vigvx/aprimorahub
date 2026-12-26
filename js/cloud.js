@@ -1,7 +1,7 @@
 import { doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { db } from './data/firebase.js';
 import { authMessage, createAccount, login, loginWithGoogle, logout, resetPassword, watchSession } from './data/auth.js';
-import { createEmptyData, migrateData, saveData, STORAGE_KEY } from './data/storage.js';
+import { getStorageError, migrateData, readStoredData, saveData, STORAGE_KEY, writeStoredData } from './data/storage.js';
 
 const OWNER = 'aprimora_owner';
 const DIRTY = 'aprimora_dirty';
@@ -20,14 +20,12 @@ const sorted = (v) =>
   : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])]))
   : v;
 const fingerprint = (data) => JSON.stringify(sorted({ ...data, activeTimer: null }));
-const readLocal = () => {
-  try { return migrateData(JSON.parse(localStorage.getItem(STORAGE_KEY))); }
-  catch { return createEmptyData(); }
-};
+const readLocal = readStoredData;
 const hasItems = (data) => LISTS.some((k) => data[k].length);
 const userDoc = () => doc(db, 'users', uid);
 
 async function push() {
+  if (getStorageError()) throw new Error('Armazenamento local indisponível');
   const data = readLocal();
   const print = fingerprint(data);
   await setDoc(userDoc(), JSON.parse(JSON.stringify({ ...data, activeTimer: null })));
@@ -58,6 +56,8 @@ function merge(cloud, local) {
 }
 
 async function sync() {
+  if (getStorageError()) throw new Error('Armazenamento local indisponível');
+  readLocal();
   const owner = localStorage.getItem(OWNER);
   if (owner && owner !== uid) {
     // cache de outra conta: apaga e recarrega para tirá-lo também da memória
@@ -77,7 +77,7 @@ async function sync() {
   }
   else next = { ...local, profile: { name: '' } };
   const changed = fingerprint(next) !== fingerprint(local);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, activeTimer: local.activeTimer }));
+  writeStoredData({ ...next, activeTimer: local.activeTimer });
   localStorage.setItem(OWNER, uid);
   synced = snap.exists() ? fingerprint(migrateData(snap.data())) : '';
   if (fingerprint(next) !== synced) await push();
@@ -183,6 +183,7 @@ async function handleLogout() {
 });
 
 watchSession(async (user) => {
+  if (getStorageError()) return;
   if (!user) {
     ready = false;
     // saiu por outra aba ou a sessão expirou
@@ -199,6 +200,7 @@ watchSession(async (user) => {
     if (navigator.onLine && !readLocal().profile.name) return askName(user);
     unlock();
   } catch (e) {
+    if (getStorageError()) return;
     console.error(e);
     // sem conexão: usa o cache apenas se ele for deste usuário
     if (localStorage.getItem(OWNER) === uid) unlock();
