@@ -22,6 +22,7 @@ function migrateHabit(habit) {
       : {};
 
   return {
+    ...habit,
     id: habit?.id ?? crypto.randomUUID(),
     title: String(habit?.title ?? '').trim(),
     completions,
@@ -61,6 +62,7 @@ const amount = (value) => Math.max(0, Math.round((Number(value) || 0) * 100) / 1
 
 function migrateBox(box) {
   return {
+    ...box,
     id: String(box.id ?? crypto.randomUUID()),
     name: String(box.name ?? '').trim().slice(0, 40) || 'Caixinha',
     description: String(box.description ?? '').slice(0, 120),
@@ -68,10 +70,7 @@ function migrateBox(box) {
     color: /^#[0-9a-f]{6}$/i.test(box.color) ? box.color : '#5096f6',
     targetAmount: amount(box.targetAmount),
     currentAmount: amount(box.currentAmount),
-    history: (Array.isArray(box.history) ? box.history : [])
-      .filter((h) => h && Number.isFinite(h.amount))
-      .slice(-100)
-      .map((h) => ({ date: String(h.date ?? ''), amount: h.amount })),
+    history: Array.isArray(box.history) ? box.history : [],
   };
 }
 
@@ -80,7 +79,9 @@ export function migrateData(raw) {
   if (!raw || typeof raw !== 'object') return base;
 
   return {
+    ...raw,
     profile: {
+      ...raw.profile,
       name: String(raw.profile?.name ?? base.profile.name).trim(),
       // só existe depois de escolhida, para não mudar contas atuais
       ...(/^#[0-9a-f]{6}$/i.test(raw.profile?.freeColor) ? { freeColor: raw.profile.freeColor } : {}),
@@ -97,27 +98,84 @@ export function migrateData(raw) {
   };
 }
 
+// Uma falha bloqueia novas gravações até a página ser recarregada.
+let storageError = null;
+const listFields = ['events', 'tasks', 'habits', 'goals', 'goalFolders', 'transactions', 'sessions', 'savingsBoxes'];
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export function getStorageError() {
+  return storageError;
+}
+
+function fail(kind) {
+  if (!storageError) {
+    storageError = { kind };
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('aprimora:storage-error', { detail: storageError }));
+    }
+  }
+  return new Error('Armazenamento local indisponível: ' + storageError.kind);
+}
+
+function validateData(data) {
+  if (!isObject(data) || listFields.some((key) => data[key] !== undefined && !Array.isArray(data[key]))
+    || (data.profile != null && !isObject(data.profile))
+    || (data.activeTimer != null && !isObject(data.activeTimer))) {
+    throw new Error('Formato de dados inválido');
+  }
+}
+
+function readRaw() {
+  if (storageError) throw new Error('Armazenamento bloqueado');
+  let raw;
+  try { raw = localStorage.getItem(STORAGE_KEY); }
+  catch { throw fail('read'); }
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    validateData(parsed);
+    return parsed;
+  } catch { throw fail('invalid'); }
+}
+
+export function readStoredData() {
+  const raw = readRaw();
+  try { return raw === null ? createEmptyData() : migrateData(raw); }
+  catch { throw fail('invalid'); }
+}
+
+// Ler não regrava o conteúdo original. A normalização é persistida na próxima gravação válida.
+// Identificadores criados para registros antigos precisam permanecer estáveis.
 export function loadData() {
   try {
-    const rawText = localStorage.getItem(STORAGE_KEY);
-    if (!rawText) {
-      const empty = createEmptyData();
-      saveData(empty);
-      return empty;
-    }
-    const parsed = JSON.parse(rawText);
-    const migrated = migrateData(parsed);
-    saveData(migrated);
-    return migrated;
-  } catch (err) {
-    console.error('Falha ao ler aprimora_data_v2:', err);
+    const raw = readRaw();
+    if (raw === null) return createEmptyData();
+    const data = migrateData(raw);
+    const needsIds = ['habits', 'savingsBoxes'].some((key) =>
+      Array.isArray(raw[key]) && raw[key].some((item) => isObject(item) && item.id == null));
+    return needsIds ? writeStoredData(data) : data;
+  } catch {
+    if (!storageError) fail('invalid');
     return createEmptyData();
   }
 }
 
+export function writeStoredData(data) {
+  // Verifica também o conteúdo atual, que pode ter sido alterado por outra aba.
+  readRaw();
+  let payload, serialized;
+  try {
+    validateData(data);
+    payload = migrateData(data);
+    serialized = JSON.stringify(payload);
+  } catch { throw fail('invalid'); }
+  try { localStorage.setItem(STORAGE_KEY, serialized); }
+  catch { throw fail('write'); }
+  return payload;
+}
+
 export function saveData(data) {
-  const payload = migrateData(data);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  const payload = writeStoredData(data);
   window.dispatchEvent(new CustomEvent('aprimora:saved'));
   return payload;
 }
