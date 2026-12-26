@@ -4,7 +4,7 @@ import './components/search.js';
 import { notifyTimerDone } from './domain/notifications.js';
 import { generateTransactions, recurrenceProps, REPEAT_FIELD, repeats, scheduleNextTask } from './domain/recurrence.js';
 import { freeBalance, money, openBoxEditor, openDeleteBoxModal, openMoveModal, renderBoxesView } from './views/boxesView.js';
-import { loadData, saveData } from './data/storage.js';
+import { getStorageError, loadData, saveData, STORAGE_KEY } from './data/storage.js';
 import { openModal } from './components/modal.js';
 import { formatDisplayDate, toIsoDate } from './domain/dateFormat.js';
 import { renderDashboardView } from './views/dashboardView.js';
@@ -88,12 +88,17 @@ function syncNavButtons() {
 
 function saveTimerSnapshot() {
   sessionState.data.activeTimer = { ...sessionState.timer };
-  sessionState.data = saveData(sessionState.data);
+  try {
+    sessionState.data = saveData(sessionState.data);
+    return true;
+  } catch (error) {
+    if (!getStorageError()) throw error;
+    return false;
+  }
 }
 
 function persistAndRender(message) {
-  sessionState.data.activeTimer = { ...sessionState.timer };
-  sessionState.data = saveData(sessionState.data);
+  if (!saveTimerSnapshot()) return;
   if (message) showToast(message);
   renderView();
 }
@@ -117,6 +122,7 @@ function syncTimerElapsed() {
 }
 
 function startTimerInterval() {
+  if (getStorageError()) return;
   stopTimerInterval();
   timerTickId = window.setInterval(() => {
     const t = sessionState.timer;
@@ -461,7 +467,7 @@ async function handleMoveBox(id, action) {
   const before = Math.round(target.currentAmount * 100);
   const after = before + (deposit ? value : -value);
   target.currentAmount = after / 100;
-  target.history = [...(target.history || []), { date: toIsoDate(), amount: (deposit ? value : -value) / 100 }].slice(-100);
+  target.history = [...(target.history || []), { date: toIsoDate(), amount: (deposit ? value : -value) / 100 }];
 
   const goal = Math.round(target.targetAmount * 100);
   if (goal && before < goal && after >= goal) {
@@ -734,10 +740,57 @@ function runRecurrence() {
   run();
 }
 
-bindEvents();
-runRecurrence();
-runLaunchAction();
-if (sessionState.timer.running) {
-  startTimerInterval();
+// Mantém a tela bloqueada e oferece cópias locais quando o armazenamento falha.
+function showStorageRecovery() {
+  document.documentElement.classList.add('locked');
+  stopTimerInterval();
+  const gate = document.getElementById('gate');
+  if (!gate) return;
+  gate.replaceChildren();
+  const card = document.createElement('section');
+  card.className = 'card gate-card';
+  const title = document.createElement('h2');
+  title.textContent = 'Não foi possível acessar seus dados';
+  const message = document.createElement('p');
+  message.textContent = 'As gravações foram pausadas para preservar os dados locais. Baixe uma cópia disponível antes de recarregar a página.';
+  card.append(title, message);
+  const download = (name, content) => {
+    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const button = (label, action) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'btn btn-secondary';
+    el.textContent = label;
+    el.addEventListener('click', action);
+    card.append(el);
+  };
+  button('Baixar dados locais originais', () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw !== null) download('aprimora-dados-locais.json', raw);
+      else message.textContent = 'Não há cópia local disponível neste navegador.';
+    } catch { message.textContent = 'O navegador não permitiu ler os dados locais.'; }
+  });
+  if (getStorageError()?.kind === 'write') {
+    button('Baixar cópia da sessão', () => download('aprimora-sessao.json', JSON.stringify(sessionState.data, null, 2)));
+  }
+  button('Recarregar página', () => window.location.reload());
+  gate.append(card);
 }
-renderView();
+
+window.addEventListener('aprimora:storage-error', showStorageRecovery);
+if (getStorageError()) {
+  showStorageRecovery();
+} else {
+  bindEvents();
+  runRecurrence();
+  runLaunchAction();
+  if (sessionState.timer.running) startTimerInterval();
+  renderView();
+}
